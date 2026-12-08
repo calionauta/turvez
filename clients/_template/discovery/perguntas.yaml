@@ -1,0 +1,57 @@
+# Proposal questions — template
+#
+# Copy to clients/<client>/discovery/perguntas.yaml and fill in. The gate
+# `./scripts/check-client-artifacts.sh --perguntas` reads it:
+#
+#   bloqueante + status: aberta   -> the gate fails (the proposal cannot ship)
+#   premissa   + status: aberta   -> allowed; the proposal states the assumption
+#   status: respondida            -> needs `resposta` to be non-empty
+#
+# The question text lives in skills/turvez/references/proposal-questions.md and
+# is NOT copied here: one source, and the gate checks that every `id` used here
+# exists there. If you need a question that is not in that file, add it there
+# first — per-client questions are how a fixed instrument turns back into a
+# prompt.
+
+# Who answered, and when — one entry per audience actually interviewed.
+respondentes:
+  - audiencia: it          # it | juridico | lideranca
+    nome: ""               # role, not a personal name
+    data: ""               # YYYY-MM-DD
+  # - audiencia: juridico
+  #   nome: ""
+  #   data: ""
+
+perguntas:
+  # ── IT ────────────────────────────────────────────────────────────────────
+  - id: T1
+    status: aberta         # aberta | respondida | premissa
+    resposta: ""           # free text; the shape is in the reference file
+  - id: T2
+    status: aberta
+    resposta: ""
+  - id: T3
+    status: aberta
+    resposta: ""
+  - id: T4
+    status: aberta
+    resposta: ""
+
+  # ── Jurídico / governança ─────────────────────────────────────────────────
+  - id: G1
+    status: aberta
+    resposta: ""
+  - id: G2
+    status: aberta
+    resposta: ""
+  - id: G3
+    status: aberta
+    resposta: ""
+
+  # ── Liderança ─────────────────────────────────────────────────────────────
+  - id: L1
+    status: aberta
+    resposta: ""
+  - id: L2
+    status: aberta
+    resposta: ""

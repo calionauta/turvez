@@ -202,6 +202,9 @@ Methodology questions (discover, scope, runbook): see `references/methodology.md
 | `scripts/nango-connect.sh <client> --provider <slug> [--link] [--open]` | operator authorises a provider in Nango; prints link + exact names (`--link` mints a 30-minute connect link) |
 | `scripts/connect-remotes.sh [--client <slug>]` | prompt for Windmill/Nango endpoints + secrets, validate read-only, write `~/.secrets/turvez-remotes[-<client>].env`; `--check`, `--print`, `--nango-key` |
 | `scripts/verify-isolation.sh` | where every client runs (`runtime`/`target`), read-only; in `make validate` |
+| `scripts/check-client-artifacts.sh` | the discovery gates in one entry point: `discovery/*.processo.json` against degustia's own schema (fetched via MCP, never vendored; absent degustia = loud SKIP) and every branch of `decision-tree.yaml` carrying an `origem` (refuses an invented tree). In `make validate` |
+| `scripts/metrics-report.py` | the T-04 cycle report from `clients/<c>/metrics.yaml` (service KPIs, not step evals); markdown by design |
+| `scripts/degustia-schema.py` | fetches the `processo.json` schema from the degustia MCP; used by the discovery gate |
 | `docs/retrieval.md`, `references/retrieval.md` | documents vs systems of record; route-then-read; hard token/candidate caps; calibrated refusal; Nango MCP vs proxy; eval gate |
 | `docs/genkit.md` | agent-loop capability (not an engine): Genkit flow in the request, goai as the model path, Nango for tools, durable tail as a run |
 | `docs/access-plane.md`, `docs/tooling.md` | the client's **own** agents calling authenticated tools: policy in git vs state in the broker, one broker per client, and when each tool/broker/gateway earns a place |
@@ -235,12 +238,23 @@ docs. Load **one** reference per decision, after the task text, in this order:
 `references/decision-tree.md` first (routing) → the engine file (`windmill.md`,
 or the dagnats loop above) → the layer the step needs (`nango.md`,
 `retrieval.md`, `auth-layers.md`, `triggers.md`) → `eval-loop.md` at handoff.
+When the question is "what should we propose?" rather than "build this now",
+start at `references/discovery.md` — method, not mechanics — and only then the
+engine file. Before writing the proposal itself, `references/proposal-questions.md`
+is what IT, legal and leadership are asked (fixed file, not a prompt) and
+`./scripts/check-client-artifacts.sh --perguntas` is the gate on it.
 Each reference is self-contained; do not preload several, and cite the path
 instead of pasting its text into a prompt.
-
 ## Confirm policy (no exceptions)
 
 - `register`, `run start/cancel`, `trigger create/update/enable/disable/delete`, sandbox `--secret-env`: show exact command, wait.
+- **Cloning this repo**: only to build, never to answer. Answering "what should we
+  propose", "where does this run", "which engine" needs this skill alone — the
+  references ship with it. When the task does need the checkout (recipes,
+  `validate`, `go test`, a client under `clients/`), say why in one sentence, show
+  the clone command, and wait. Never clone silently, and never treat "no clone" as
+  "cannot answer": fall back to the references and say which parts are quoted
+  rather than checked against the tree.
 - Repo-creating ops: `new-ops-repo.sh`, `new-client.sh`, `gh repo create`
   (any push): show exact command, wait. Recipe edits inside an existing
   client stay in the build loop below — no per-write confirm.

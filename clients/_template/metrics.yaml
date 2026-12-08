@@ -1,0 +1,44 @@
+# Métricas do ciclo — TODO-CLIENT
+#
+# A pergunta do ciclo de melhoria é "quantos% resolveram sem humano?". Isso NÃO
+# é um step: o eval loop (`select-cases.py` / `eval-loop.py`) avalia SAÍDA DE
+# STEP (is-json, label, rubric). Contenção, handoff e abandono vivem no runtime
+# da conversa. Medir isso no histórico de runs é como um time acaba relatando
+# taxa de acerto de step enquanto o cliente perguntou sobre deflexão.
+#
+# Por isso toda métrica declara `fonte`:
+#   engine-runs    histórico de runs — funciona nos DOIS engines, porque
+#                  windmill-job-to-run.py já normaliza o job do Windmill para o
+#                  shape do dagnats
+#   external-http  o runtime da conversa, um endpoint de BI, o que existir.
+#                  A URL vem do ambiente por NOME (`endpoint_secret`).
+#   manual         número lido por uma pessoa. Honesto em piloto curto, e
+#                  melhor que um número inventado.
+#
+# `direcao`: maior_melhor (padrão) | menor_melhor.
+# Relatório: `./scripts/metrics-report.py clients/TODO-CLIENT [--coletar]`.
+# Saída é markdown de propósito — não é artefato de marca.
+
+- id: contencao
+  definicao: "conversas encerradas sem handoff / conversas totais"
+  fonte: external-http
+  endpoint_secret: TODO_METRICS_URL
+  meta: 0.45
+  direcao: maior_melhor
+  janela: 7d
+
+- id: handoff
+  definicao: "conversas que chegaram a uma pessoa"
+  fonte: external-http
+  endpoint_secret: TODO_METRICS_URL
+  meta: 0.25
+  direcao: menor_melhor
+  janela: 7d
+
+- id: abandono_meio
+  definicao: "conversas que pararam no meio da árvore"
+  fonte: manual
+  valor: null
+  meta: 0.15
+  direcao: menor_melhor
+  janela: 7d

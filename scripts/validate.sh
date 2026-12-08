@@ -175,6 +175,28 @@ if [ "$failed" -ne 0 ]; then
   exit 1
 fi
 
+# --- discovery + decision trees + proposal questions (presence) ------------
+# A client that ran a discovery interview has `clients/<c>/discovery/*.processo.json`
+# (validated against degustia's own schema, fetched via MCP), optionally a
+# `decision-tree.yaml` whose every branch says where it came from, and
+# `perguntas.yaml` while a proposal is being written (a blocking question still
+# open refuses the client — the answer changes what is being sold). A client
+# without the folder is untouched — that is why this can run on every checkout
+# without asking anyone to opt in. Degustia absent is a loud SKIP, not a failure;
+# TURVEZ_DISCOVERY_STRICT=1 turns that skip into a failure for CI.
+echo "== discovery + decision trees + proposal questions"
+if ! art_out="$("$HERE/check-client-artifacts.sh" "$ROOT" 2>&1)"; then
+  printf '%s\n' "$art_out" >&2
+  failed=1
+else
+  printf '%s\n' "$art_out"
+fi
+
+if [ "$failed" -ne 0 ]; then
+  echo "validate: FAILED" >&2
+  exit 1
+fi
+
 if [ "$runs" -eq 0 ]; then
   # No engine source. Fine for a bare template checkout with no client folders;
   # a malformed checkout when client folders exist.

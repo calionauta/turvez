@@ -270,6 +270,21 @@ from production success.
 | Periodic | refresh cases from production sampling; recalibrate the judge |
 | Canary / online (proposed) | sample live traffic; score asynchronously |
 
+## Two layers called "eval", and they are not the same thing
+
+This document is about the **first** one. Confusing them is how a team reports
+step pass-rates to a client who asked about deflection.
+
+| Layer | The question | Where the truth is | Tool |
+|---|---|---|---|
+| **Step eval** | did the step return the right JSON / label / rubric? | the run history (both engines: `windmill-job-to-run.py` normalizes Windmill jobs into the dagnats shape) | `select-cases.py`, `eval-loop.py` |
+| **Service KPI** | what share of conversations ended without a human? | the conversation runtime, a BI endpoint, or a person reading a dashboard — **not** the run history | `scripts/metrics-report.py` from `clients/<c>/metrics.yaml` |
+
+Containment is not a step. A metric that lives in the run history is a step
+eval; a metric that does not is declared `fonte: engine-runs | external-http |
+manual` and reported by `metrics-report.py`. Neither replaces the other, and a
+client-facing cycle report needs the second.
+
 ## Instructions for LLMs (summary)
 
 1. Read `eval.config.json` and `docs/observability.md` before generating.
@@ -312,7 +327,10 @@ from production success.
 - [ ] `scripts/gen-cases.py` — synthetic case generation with human approval.
 - [x] Random / diversity / stratified sampling in `select-cases.py` (`--strategy`, `--seed`, `--limit`).
 - [ ] Judge calibration tracking (human agreement, drift, cost).
-- [ ] Online / canary sampling.
+- [x] Service KPIs as a separate layer from step evals (`clients/<c>/metrics.yaml`,
+      `scripts/metrics-report.py`) — see "Two layers called eval" above.
+- [ ] Online / canary sampling (the KPI layer is manual/endpoint pulling, not
+      streaming).
 - [ ] Reference-based comparison beyond exact labels (citation validity,
       summary equivalence).
 

@@ -1,0 +1,40 @@
+# Árvore de decisão — TODO-CLIENT
+#
+# O que é auditável é a DECISÃO (responde / escala / recusa) e quem aprova,
+# não cada frase que o bot diz. O texto vive atrás de `copy_ref`, como ponteiro.
+#
+# Campo `origem` (obrigatório): de onde essa decisão veio.
+#   processo.json#<caminho>   uma resposta da entrevista
+#   entrevista:<quem>         uma conversa que não virou processo.json
+#   workshop:<data>           uma divergência resolvida em grupo
+#   sistema:<nome>            uma restrição técnica verificada
+#   hipotese                  AINDA NÃO VALIDADO — seja honesto e escreva isso
+#
+# Ramo sem `origem` é ramo inventado; `    ./scripts/check-client-artifacts.sh --decision-tree` recusa.
+# Alvos terminais aceitos: `fim`, `escala-humano`, `recusa` (ou o id de outro ramo).
+
+- id: identidade
+  pergunta: "Quem está falando é o titular?"
+  fontes: [cpf, data_nascimento]
+  se_sim: consulta
+  se_nao: escala-humano
+  origem: "processo.json#quantificacao.aprovacao"
+  aprovacao: null
+  copy_ref: textos/identidade-v1
+
+- id: consulta
+  pergunta: "O status está disponível na fonte da verdade?"
+  fontes: []
+  se_sim: responde
+  se_nao: escala-humano
+  origem: "hipotese"
+  aprovacao: null
+  copy_ref: null
+
+- id: responde
+  pergunta: "Resposta enviada ao participante"
+  se_sim: fim
+  se_nao: fim
+  origem: "hipotese"
+  aprovacao: governanca
+  copy_ref: textos/status-v1

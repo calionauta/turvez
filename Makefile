@@ -117,6 +117,7 @@ lint:
 validate:
 	./scripts/validate.sh
 	./scripts/test-decisions.sh
+	./scripts/test-readme.sh
 	python3 scripts/decision-eval.py --check --self-test
 	python3 scripts/test-select-cases.py
 	./scripts/test-eval-strategies.sh

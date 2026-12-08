@@ -977,6 +977,28 @@ func TestClientManifests(t *testing.T) {
 			t.Errorf("%s: runtime: dedicated but no target.host — set the host this client runs on", manifest)
 		}
 
+		// Discovery mode is a declaration, not a behaviour switch: `single` is
+		// the default and what every client did before the field existed. It
+		// exists so a multi-stakeholder engagement says so in one place instead
+		// of being inferred from whether a folder happens to exist — the folder
+		// is the gate's trigger, this is the operator's intent.
+		discovery := fields["discovery"]
+		switch discovery {
+		case "", "single":
+		case "multi":
+			// A multi-respondent engagement owes at least two interviews; the
+			// failure mode is declaring it and never collecting, which leaves
+			// the tree resting on one person's account.
+			disc := filepath.Join(dir, "discovery")
+			matches, _ := filepath.Glob(filepath.Join(disc, "*.processo.json"))
+			if len(matches) < 2 {
+				t.Errorf("%s: discovery: multi but %d processo.json in discovery/ (need >= 2, or set discovery: single)",
+					manifest, len(matches))
+			}
+		default:
+			t.Errorf("%s: discovery: %q must be single or multi", manifest, discovery)
+		}
+
 		engine := fields["engine"]
 		if !knownEngines[engine] {
 			t.Errorf("%s: engine: %q is not a known engine (%s) — add it to engines.json",

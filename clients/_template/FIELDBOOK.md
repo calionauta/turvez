@@ -13,10 +13,16 @@
 > interview, mapped for whoever builds. `cliente.*` → §1, `quantificacao.quem_faz`
 > + `quantificacao.aprovacao` → §2, `sistemas.atuais` + `sistemas.pagos` → §3,
 > `dor_principal.*` + `quantificacao.*` + `tentativas.*` → §4,
-> `dor_principal.greenfield` + `tentativas.travas` → §6. Two fields gate the
-> build: `aprovacao` ("nao" = no approval step needed) and `perguntas_abertas`
-> (non-empty = a decision rests on a hypothesis). Mapping detail:
-> `skills/turvez/references/client-intake.md` §0.
+> `dor_principal.greenfield` + `tentativas.travas` → §6,
+> `governanca.limite_do_sistema` → §6 (vira decisão de aprovação humana).
+> Two fields gate the build: `aprovacao` ("nao" = no approval step needed) and
+> `perguntas_abertas` (non-empty = a decision rests on a hypothesis). Mapping
+> detail: `skills/turvez/references/client-intake.md` §0.
+>
+> **More than one respondent:** keep one `processo.json` per person under
+> `discovery/` (`<respondente>.processo.json`) plus `discovery/DIVERGENCIAS.md`
+> — different roles describe the same process differently, and the divergence
+> is the finding, not noise. Gate: `./scripts/check-client-artifacts.sh`.
 
 ## 1. Context (5 lines)
 

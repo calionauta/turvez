@@ -21,6 +21,15 @@ target:
 data_class: normal    # normal | sensitive
 owner: TODO-OWNER
 
+# Discovery (skills/turvez/references/discovery.md). `single` is the default and
+# what every client did before this field existed: one respondent, no
+# `discovery/` folder. `multi` means several stakeholders were interviewed
+# separately (operators, IT, governance) and requires at least two
+# `discovery/*.processo.json` — the contract test refuses a declaration with no
+# interviews behind it, because a tree built on one account and labelled
+# "multi-stakeholder" is exactly the kind of fiction this guards against.
+discovery: single     # single | multi
+
 # Per-layer hosting (docs/cloud-remotes.md). The operator answers each layer
 # separately — engine and broker can live in different places. Required for the
 # layer the client actually uses: cloud | self_hosted.

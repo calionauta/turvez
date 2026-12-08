@@ -281,6 +281,10 @@ If you have none of that and want one script to run once, this is the wrong repo
 # 0. Skill (agent entry point)
 npx skills add calionauta/turvez --skill turvez -g
 
+# 0b. Local hooks (pre-commit recipe scan + commit-msg Conventional Commits).
+# `.git/hooks/` is not versioned: a fresh clone has NO hook until you run this.
+./scripts/install-hooks.sh
+
 # 1. Prereqs and env templates
 ./scripts/setup.sh
 ./scripts/setup.sh --init personal

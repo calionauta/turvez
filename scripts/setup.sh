@@ -48,6 +48,20 @@ else
   echo "     install: go install github.com/danmestas/dagnats/cmd/dagnats@v0.0.32"
 fi
 
+echo "== 2b. Windmill CLI (default engine) =="
+# Windmill is the DEFAULT engine (engines.json), and docs/client-spine.md sends the
+# common case there. Without `wmill`, check-windmill.sh exits 1 and a Windmill
+# client cannot be linted or pushed — but this setup script never mentioned it, so
+# the first Windmill client was where people found out. Warn, do not fail: a
+# dagnats-only checkout is legitimate.
+if command -v wmill >/dev/null 2>&1; then
+  ok "wmill at $(command -v wmill)"
+else
+  warn "wmill CLI not found — default engine (Windmill) cannot lint/push"
+  echo "     install: npm install -g windmill-cli   # or: brew install windmill-labs/tap/wmill"
+  echo "     skip is fine if every client uses engine: dagnats"
+fi
+
 echo "== 3. Docker daemon =="
 if docker info >/dev/null 2>&1; then ok "$(docker --version)"; else warn "docker daemon not reachable (colima start?)"; fi
 

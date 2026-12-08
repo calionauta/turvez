@@ -325,6 +325,80 @@ need_text llms.txt "make help" "an agent that only cloned a repo still gets a ma
 need_text llms.txt "Traps a fresh clone hits" "the traps a fresh clone hits are written down"
 need_text docs/README.md "Traps a fresh clone hits" "the index names the traps section"
 
+# --- discovery + cycle (convention by presence) ----------------------------
+# The artefacts exist only in a client that ran discovery or reported a cycle;
+# the gates must be documented where an agent reads them, or the next session
+# reinvents both.
+need_file scripts/check-client-artifacts.sh "discovery + decision-tree gates (convention by presence)"
+need_file scripts/metrics-report.py "service-KPI cycle report"
+need_file skills/turvez/references/discovery.md "who to interview, with what"
+need_file clients/_template/discovery/README.md "the convention in the scaffold"
+need_text skills/turvez/SKILL.md "references/discovery.md" "the skill routes to the discovery page"
+need_text skills/turvez/references/client-intake.md "references/discovery.md" \
+  "intake hands multi-stakeholder work to the discovery page"
+
+# --- proposal questions (fixed instrument + gate) --------------------------
+# The questions for IT, legal and leadership were prose-only ("our own
+# interview") three times in discovery.md, which is how an agent ends up
+# generating a different list per client. The instrument is a file now, and the
+# gate refuses a client whose blocking questions are still open.
+need_file skills/turvez/references/proposal-questions.md "the fixed instrument for IT/legal/leadership"
+need_file scripts/check-perguntas.py "the gate on open blocking questions"
+need_file clients/_template/discovery/perguntas.yaml "the per-client answers scaffold"
+need_text skills/turvez/references/discovery.md "proposal-questions.md" \
+  "discovery names the instrument for audiences 3-5"
+need_text skills/turvez/SKILL.md "proposal-questions.md" "the skill routes to the proposal questions"
+need_text scripts/check-client-artifacts.sh "perguntas" "the wrapper exposes --perguntas"
+# Every question in the instrument must carry a class, or the gate has nothing
+# to refuse on and silently passes everything.
+for prefix in T G L; do
+  if grep -qE "\*\*${prefix}[0-9]+ — (blocking|premise)\.?\*\*" \
+       "$ROOT/skills/turvez/references/proposal-questions.md"; then ok
+  else bad "proposal-questions.md has no classified ${prefix}* question"; fi
+done
+need_text skills/turvez/references/proposal-questions.md "bloqueante" \
+  "the two classes are named"
+need_text skills/turvez/references/proposal-questions.md "premissa" \
+  "the two classes are named"
+# A gate nobody proved can fail is decoration. The red-proof runs the four
+# states that all look like "a YAML file exists".
+if python3 "$ROOT/scripts/test_check_perguntas.py" >/dev/null 2>&1; then ok
+else bad "scripts/test_check_perguntas.py fails (the perguntas gate does not distinguish states)"; fi
+
+# Two layers called eval; the doc that runs the eval must say which is which.
+need_text docs/eval-strategies.md "Service KPI" "the eval doc separates step eval from service KPI"
+need_text docs/eval-strategies.md "metrics-report.py" "the KPI layer names its tool"
+# A gate in make validate that nobody documents is a gate nobody trusts.
+need_text AGENTS.md "check-client-artifacts" "the layout/rules name the discovery gate"
+
+# --- distribution ----------------------------------------------------------
+# The distribution page tells a partner what to install. Each of those claims is
+# a fact about OTHER repos, so it rots silently: the page keeps naming an install
+# line after the artifact is renamed. These check the four that a rename breaks.
+need_file docs/distribution.md "how the two skills reach a partner"
+need_text docs/README.md "distribution.md" "the doc index routes to the distribution page"
+need_text llms.txt "docs/distribution.md" "the task index routes to the distribution page"
+# The public skill must not carry the private engine's name: two skills answering
+# the same trigger phrase is how a host loads the wrong one.
+need_text docs/distribution.md "sommelier-ia" "the public skill is named apart from the private engine"
+# Two repos, two audiences. A partner sent to the private one hits a 404 and
+# learns nothing; the names are one letter apart, so state both.
+need_text docs/distribution.md "calionauta/degustia-full" "the private monorepo is named"
+need_text docs/distribution.md "git subtree push" "how the public repo is published"
+need_text docs/distribution.md "no MCP" "the page states turvez ships no MCP"
+need_text docs/distribution.md "guide()" "the page names how the MCP delivers its own script"
+# The one install line an operator copies: if the flag or transport is wrong the
+# page is worse than no page.
+need_text docs/distribution.md "npx skills add calionauta/turvez" "the turvez install line is copyable"
+# An agent that installs the skill must be told how, from the file it reads
+# first. Silence here means every install starts with a guess.
+need_text llms.txt "npx skills add calionauta/turvez" "the task index carries its own install line"
+need_text llms.txt "does not need a clone" "the index separates answering from building"
+# The distribution page must cover the hosts people actually run, not just one.
+for host in "pi mcp add" "opencode mcp add" "codex mcp add" "claude mcp add"; do
+  need_text docs/distribution.md "$host" "distribution names the $host host"
+done
+
 # --- skill-cache -----------------------------------------------------------
 # SKILL.md is re-read every request: a dated fact there breaks the prefix.
 if grep -qE '20[0-9]{2}' "$SKILL"; then

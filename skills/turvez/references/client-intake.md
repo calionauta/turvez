@@ -15,6 +15,26 @@ the task that hurts most, the last real occurrence step by step, who hands off
 to whom, who approves, frequency, time per run, error rate, what they already
 pay for).
 
+**Before you start: who gets interviewed, with what.** If there is more than one
+stakeholder (operators, IT, governance, leadership), read
+`references/discovery.md` first. One respondent is this file; four is that one —
+the instrument is different per audience, and interviewing them together anchors
+the later accounts on the first one.
+
+**Before a proposal, not before a build:** `references/proposal-questions.md`.
+Those are the questions IT, legal and leadership answer — route, hosting, data
+protection, licence, who can grant access, what the baseline number is. They are
+not about the process being automated, so this file never asks them; the
+difference is that an unanswered one here blocks a proposal rather than a
+recipe. Answers land in the client's `discovery/perguntas.yaml` and
+`./scripts/check-client-artifacts.sh --perguntas` refuses a client whose
+**blocking** questions are still open.
+
+**Two interviews, not one.** The degustia interview asks the operator what they
+do (the task, the last real occurrence, the handoffs); those questions ask the
+organisation what it will allow. Asking both of the same person produces
+confident answers to the wrong half.
+
 **Which mode to ask for defines which artifact comes back:**
 
 | Who asked | Degustia mode | What comes back |

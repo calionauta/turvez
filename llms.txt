@@ -3,6 +3,23 @@
 > Read AGENTS.md first (normative rules). This file only routes each
 > task to the right doc — fetch only what the task needs.
 
+## Installing this skill (when you are the agent, not the repo)
+
+```bash
+npx skills add calionauta/turvez -g
+```
+
+That is the whole install: the repo is public, and the references ship with the
+skill. **Answering does not need a clone.** Cloning is only for the *build* half
+(recipes, `validate`, `go test`, a client under `clients/`). When a task does
+need the checkout, say why in one sentence, show the command, and wait — never
+clone silently, and never treat "no clone" as "cannot answer".
+
+Which reference fires is decided by the question, not by the installer:
+"what should we propose" → `references/proposal-questions.md`;
+"where should this run" → `references/decision-tree.md`;
+"build it" → the engine file. The router is `skills/turvez/SKILL.md`.
+
 ## Start here (every task)
 
 - AGENTS.md — layout, rules, traps, commands (normative). Q0: repo type first
@@ -32,6 +49,8 @@
   persistence, schema gates, retention, no gateway content logging)
 - Client deployment model: docs/deployment-profiles.md (embedded vs managed
   vs multi-tenant, gateway placement, ownership)
+- Handing turvez/degustia to someone else: docs/distribution.md (what to
+  install, which skill fires, the public/private boundary, install traps)
 - Client agents calling tools: docs/access-plane.md (the third plane; policy in
   git vs state in the broker, the three broker shapes, invariants, phases)
 - P2-B operability: `cmd/access-plane` (grant/list/revoke/audit) over the

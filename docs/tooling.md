@@ -19,7 +19,8 @@ Two rules keep this list honest:
    already ships, not a broker.
 
 Facts below were read at the source (vendor docs, licence files, repo) on
-2026-11-07. Re-read them before buying; licence and self-host terms move.
+2026-11-07. Re-read them before buying; licence and self-host terms move. The
+OpenConnector row and its substitution note were read on 2026-11-20.
 
 ## The table
 
@@ -27,6 +28,7 @@ Facts below were read at the source (vendor docs, licence files, repo) on
 | --- | --- | --- | --- | --- |
 | **Nango** | Elastic 2.0 (not OSI) | OAuth broker: 1,000+ provider configs, token refresh with a distributed lock, HTTP proxy, Connect UI, Agent Sessions (an MCP endpoint per tenant) | Model routing; it is not an LLM gateway | A client has OAuth providers, or its agents call tools. **Today's default**, already in `docs/nango.md` |
 | **Corsair** | Apache-2.0 | TypeScript broker: ~300 provider plugins, REST-first SDK, multi-tenancy, per-tool permissions with approval, signed webhooks | Guarantee a documented refresh lock; its OAuth consent flow runs through the vendor's Hub | The ELv2 terms block a use, and a Node sidecar is acceptable. Closest drop-in for the Nango *role* |
+| **OpenConnector** | OpenConnector License: Apache-2.0 plus a hosted-service clause (releases ≤ v1.9.4 are plain Apache-2.0) | Connector gateway for agents: curated catalog (1,756 provider directories, 1,654 with a proxy executor), API key / OAuth2 / custom credentials encrypted with AES-256-GCM and refreshed automatically, an embedded OAuth 2.1 authorization server (DCR, PKCE S256) for remote MCP, runtime tokens granting actions, proxies and connections independently, redacted run logs with idempotent replay, one binary on SQLite or Postgres, Helm with NetworkPolicy/HPA/PDB | Proxy an **arbitrary** endpoint: `/v1/proxy/:service` accepts a relative path only, enforces a 30 s budget, and returns `proxy_not_supported` when the provider ships no executor. It is a tool surface, not a URL broker | A client's agents need a **policy-scoped tool surface** more than a URL proxy, and the three tests in the substitution note pass |
 | **ACI.dev** | Apache-2.0 | Python tool-calling platform: 600+ tools, per-user OAuth, natural-language permission boundaries, tool-use logging, and a **unified MCP server** (separate `aci-mcp` repo) plus a dev portal | Proxy arbitrary HTTP for a recipe — it executes *its* tools, not your URL; and it is not a workflow engine | The access plane wants a ready 600-tool catalog and an MCP surface, and running Python + Postgres/pgvector + portal is acceptable |
 | **agentgateway** | Apache-2.0 | MCP/A2A data plane: CEL policy, credential injection on egress (CB4A model A), guardrails, OTel | OAuth consent and refresh — it injects from a vault, it does not obtain grants | **We host MCP servers ourselves** and need per-call policy plus injection |
 | **Executor** | MIT | Agent-first app host: MCP gateway, "accounts" per app, tool approvals, 1 container + embedded Postgres | Stay out of the source of truth; durable workflows are only partly documented | Never as a broker. Only if we accept it as an app host beside the spine |
@@ -51,7 +53,7 @@ Facts below were read at the source (vendor docs, licence files, repo) on
   worker start and never asks again. OpenBao sealed means every automation of
   every client stops, to solve audit and dynamic credentials we do not yet need.
 
-## Three substitutions worth knowing
+## Four substitutions worth knowing
 
 **Corsair instead of Nango** — same role, Apache-2.0, REST + MCP + approvals.
 The cost is a Node sidecar and an OAuth consent flow through the vendor's Hub.
@@ -59,6 +61,45 @@ The open question to test before adopting: **concurrent refresh**. Fire ten
 parallel calls with an expired token and see whether the rotating refresh
 survives; if it does not, a mutex in front of it is your code, not theirs.
 Switch the adapter, not the ceiling (docs/access-plane.md §8).
+
+**OpenConnector instead of Nango** — the closest same-role competitor, and the
+one most likely to be mistaken for a drop-in. It is not: it inverts the unit of
+execution. Nango proxies a URL you choose; OpenConnector runs an Action from a
+catalog it ships. That inversion is the whole decision.
+
+| | Nango | OpenConnector |
+| --- | --- | --- |
+| Unit of execution | relative URL + `Connection-Id` | catalog action id |
+| Coverage | any endpoint of a configured provider | the providers and endpoints it ships; absolute URLs rejected, 30 s per request |
+| Per-agent policy | none; Agent Sessions are per tenant | built in: runtime tokens that grant actions, proxies and connections independently and only ever *narrow* the deployment policy |
+| MCP | an endpoint per tenant | an authorization server for remote MCP clients, with dynamic registration and revocable scoped tokens |
+| Deploy | `nango-server` + Postgres + Redis (the self-host image is `nango-server:hosted`) | one binary, SQLite or Postgres, Helm chart, or Cloudflare Workers + D1 + R2 |
+| Concurrent refresh | distributed lock, at scale, for years | automatic and documented as shared across waiters, but **no documented lock**; the docs never claim one |
+
+Where it wins, it wins on our own stated defaults: `docs/access-plane.md` §1
+puts the broker inside the client's perimeter, and this is the only candidate in
+the table that self-hosts as one container with no Redis while giving the agent
+a token narrower than the deployment's ceiling. Where it loses, it loses the
+contract — a recipe calling an endpoint the catalog does not ship gets
+`proxy_not_supported`, and the 30 s budget rules out the slow synchronous jobs
+some clients already ask for.
+
+Three tests before it can enter, in the order that decides:
+
+1. **Arbitrary endpoint.** `POST /v1/proxy/:service` against a path no shipped
+   executor models, and against a provider with no executor at all. If both
+   fail, it never takes the proxy role, whatever else it does well.
+2. **Concurrent refresh.** Ten parallel calls with an expired rotating token.
+   Same test as Corsair, same consequence: if it does not survive, the mutex is
+   our code, not theirs.
+3. **Licence floor.** Pinning at a ≤ v1.9.4 plain-Apache release is legal and
+   untracked — it freezes the catalog and the security fixes with it. A
+   client-hosted plane there must say so in the fieldbook.
+
+Verdict today: **P2 for the access plane, never for the credential layer.** The
+recipes call `Connection-Id` + URL, and that is Nango's shape. Switch the
+adapter, not the ceiling — but do not build the adapter until one of those three
+tests says a second backend is real.
 
 **Go instead of a broker** — for one or two OAuth providers, `golang.org/x/oauth2`
 plus a `pg_advisory_lock` around the refresh is ~100 lines, no service, no

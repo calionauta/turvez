@@ -16,6 +16,7 @@ task** — read it when you have a job, read this when you have a doc name.
 | `ops-repo.md` | first: template (public) vs ops (private), lifecycle, tenancy map | `go test ./clients/` |
 | `client-spine.md` | second: the spine, per-client engine, shared vs dedicated, migrations | `scripts/test-decisions.sh` |
 | `first-run.md` | installing and running it for the first time, with the known traps | `scripts/setup.sh` |
+| `distribution.md` | how turvez/degustia reach a partner: what to install, what fires, what to never publish | `scripts/test-decisions.sh` |
 | `deployment-profiles.md` | choosing embedded / managed / multi-tenant and where the gateway sits | `scripts/verify-isolation.sh` |
 | `script-execution.md` | deciding **where** a job runs: recipe vs sandbox vs Dagu vs Windmill | `scripts/test-decisions.sh` |
 | `sandbox-policy.md` | asking "do I need a sandbox?" — usually the answer is no | none |

@@ -54,6 +54,12 @@
   `access:` and the ceiling, owns the invariants (`docs/access-plane.md`).
 - `clients/<client>/automation/dagnats/*.json` — THE automation code. `clients/_template/` — skeletons.
 - `clients/<client>/README.md` — per-client fieldbook (copy from `clients/_template/FIELDBOOK.md`).
+- `clients/<client>/discovery/` — **convention by presence**: `<respondente>.processo.json`
+  (one per interview), `DIVERGENCIAS.md` (2+ respondents), `decision-tree.yaml`,
+  `perguntas.yaml` (proposal questions for IT/legal/leadership; a **blocking** one
+  still open refuses the client). Absent folder = nothing changes.
+  `skills/turvez/references/discovery.md`, `references/proposal-questions.md`.
+- `clients/<client>/metrics.yaml` — service KPIs for the cycle report (not step evals).
 - `env/<client>.env.example` — secret names (commit); `env/<client>.env` — values (never).
 - `secrets/<client>/*.env.age` — ciphertext OK in git **in ops repos only**. `docs/` — expanded refs.
 - Template keeps only `_template/ example-client/ ops/ personal/` (see `docs/ops-repo.md`).
@@ -110,6 +116,10 @@ make validate            # every engine with source (dagnats + windmill)
 go test ./...            # structure, tenancy, jq expressions, secrets guard
 ./scripts/check-windmill.sh   # windmill lint gate (no worker needed)
 ./scripts/test-decisions.sh   # tree ↔ artifacts: branches, engines, libs, doc links
+./scripts/check-client-artifacts.sh  # discovery/*.processo.json vs degustia's schema +
+                                 # decision-tree.yaml branch provenance + perguntas.yaml
+                                 # open blocking questions (absent = no-op)
+./scripts/metrics-report.py clients/<client>   # cycle report from metrics.yaml
 
 # dagnats engine
 dagnats workflow validate <file> && dagnats workflow register <file>
