@@ -380,7 +380,7 @@ need_text docs/README.md "distribution.md" "the doc index routes to the distribu
 need_text llms.txt "docs/distribution.md" "the task index routes to the distribution page"
 # The public skill must not carry the private engine's name: two skills answering
 # the same trigger phrase is how a host loads the wrong one.
-need_text docs/distribution.md "sommelier-ia" "the public skill is named apart from the private engine"
+need_text docs/distribution.md "degustia" "the public skill is named apart from the private engine"
 # Two repos, two audiences. A partner sent to the private one hits a 404 and
 # learns nothing; the names are one letter apart, so state both.
 need_text docs/distribution.md "calionauta/degustia-full" "the private monorepo is named"
@@ -390,12 +390,16 @@ need_text docs/distribution.md "guide()" "the page names how the MCP delivers it
 # The one install line an operator copies: if the flag or transport is wrong the
 # page is worse than no page.
 need_text docs/distribution.md "npx skills add calionauta/turvez" "the turvez install line is copyable"
-# The renamed-repo redirect is a data leak: `npx skills add calionauta/sommelier-ia`
-# still resolves (GitHub keeps the old name), clones the PRIVATE repo, finds 4 skills
-# and installs all of them globally. Measured 2026-12-08. The page must warn, and
-# no page may ever present that command as the partner install line.
+# The renamed-repo redirect is a data leak: the private monorepo used to be called
+# `sommelier-ia`, was renamed to `degustia-full`, and GitHub still redirects the old
+# name. `npx skills add calionauta/sommelier-ia` resolves, clones the PRIVATE repo,
+# finds 4 skills and installs all of them globally. Measured 2026-12-08.
+#
+# Note the trap this gate fell into once: the rename made `degustia` BOTH the
+# public repo name AND the substring of the private skill's new name, so a naive
+# grep flagged the correct line. The offending token is the OLD repo name only.
 need_text docs/distribution.md "Never" "the renamed-repo leak is called out"
-need_text docs/distribution.md "sommelier-ia" "the old repo name is named in the warning"
+need_text docs/distribution.md "sommelier-ia" "the OLD private repo name is named in the warning"
 if grep -E '^\|' docs/distribution.md | grep -qE 'npx skills add [^` ]*sommelier-ia'; then
   bad "distribution.md recommends 'npx skills add .../sommelier-ia' — that clones the PRIVATE repo and installs the engine"
 fi

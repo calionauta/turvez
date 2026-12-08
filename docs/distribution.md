@@ -11,7 +11,7 @@ turvez                    skill + Go CLI        PUBLIC repo
   └ answers "where does this run" and "build it"
   └ has NO MCP (the `turvez` binary is a read-only router)
 
-sommelier-ia              thin skill            publishable, NO catalog
+degustia              thin skill            publishable, NO catalog
   └ answers "what should I ask the client"
   └ conducts the interview; the judgement comes from the MCP
 
@@ -33,15 +33,17 @@ boundary — everything below follows from it.
 | **Partner without an MCP-capable host** | the thin skill | `npx skills add calionauta/degustia -g` |
 | **turvez operator** (you) | turvez skill + clone | `npx skills add calionauta/turvez -g` |
 
-> **Never** write `npx skills add calionauta/sommelier-ia`: that was this repo's
-> name **before** it was renamed to `degustia-full`, and GitHub still redirects it.
-> The command resolves, clones the PRIVATE repo, finds 4 skills and installs all of
-> them — including this engine — into the partner's global skills directory. The
-> partner gets a working copy of the asset we do not sell. Measured 2026-12-08.
+> **Never** install from the private monorepo's OLD name. `calionauta` once had a
+> repo called `sommelier-ia`; it was renamed to `degustia-full`, and GitHub still
+> redirects the old name. `npx skills add calionauta/sommelier-ia` therefore
+> resolves, clones the PRIVATE repo, finds 4 skills and installs all of them —
+> including this engine — into the partner's global skills directory. The partner
+> gets a working copy of the asset we do not sell. Measured 2026-12-08.
+> The only correct install line is the PUBLIC repo: `calionauta/degustia`.
 
 A partner does **not** need a skill installed: the MCP hands over the interview
 script through `guide()` and as the resource
-`skill://sommelier-ia/SKILL.md`. Fewer moving parts, less drift.
+`skill://degustia/SKILL.md`. Fewer moving parts, less drift.
 
 Cloning is only needed for the *build* half. Reaching the repo is a consequence
 of deciding to build, never a prerequisite — the skill asks first.
@@ -52,7 +54,7 @@ The only signal a host reads before loading anything is a skill's
 `description`. Each one therefore has to own a distinct trigger phrase:
 
 ```
-"diagnose our AI use"            -> sommelier-ia (skill) + MCP
+"diagnose our AI use"            -> degustia (skill) + MCP
 "what should I ask this client"  -> turvez -> references/proposal-questions.md
 "automate this"                  -> turvez (skill) -> picks the engine
 ```
@@ -92,7 +94,7 @@ operator produces confident answers about the wrong half.
   the engine. The public one is a build output of `public-mirror/` inside the
   private one, published with `git subtree push`. Never point a partner at
   `degustia-full`: it is private, and it is where the asset lives.
-- **The public skill is `sommelier-ia`, the engine is `degustia-diagnostico`.**
+- **The public skill is `degustia`, the engine is `degustia-diagnostico`.**
   Two skills answering to one trigger is how a host loads the wrong one.
 - **`opencode mcp add` writes the project config by default.** Without
   `--global` the server exists only in that directory. Verified by running it.
