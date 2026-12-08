@@ -45,3 +45,6 @@ converted-windmill/
 
 # Local agent workspace config (not source)
 .commandcode/
+!.engram/
+.engram/*
+!.engram/config.json
