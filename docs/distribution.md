@@ -35,10 +35,18 @@ boundary — everything below follows from it.
 
 > **Never** install from the private monorepo's OLD name. `calionauta` once had a
 > repo called `sommelier-ia`; it was renamed to `degustia-full`, and GitHub still
-> redirects the old name. `npx skills add calionauta/sommelier-ia` therefore
-> resolves, clones the PRIVATE repo, finds 4 skills and installs all of them —
-> including this engine — into the partner's global skills directory. The partner
-> gets a working copy of the asset we do not sell. Measured 2026-12-08.
+> redirects the old name. So `npx skills add calionauta/sommelier-ia` names the
+> PRIVATE repo, finds **4** skills there and installs all of them.
+>
+> **Who this actually reaches, measured 2026-12-08:** a machine with a working
+> credential (a GitHub session, `gh` auth, or the macOS keychain helper) clones it
+> and installs the engine plus the catalog-maintenance skills. A partner without
+> access fails at `could not read Username for 'https://github.com'` — the repo
+> being private is what stops them, not the name.
+>
+> So this is not an open leak; it is a **wrong-command trap**. It silently
+> installs the wrong 4 skills on any machine that already has credentials —
+> including yours — and it tells a partner nothing about why it failed.
 > The only correct install line is the PUBLIC repo: `calionauta/degustia`.
 
 A partner does **not** need a skill installed: the MCP hands over the interview
