@@ -390,6 +390,17 @@ need_text docs/distribution.md "guide()" "the page names how the MCP delivers it
 # The one install line an operator copies: if the flag or transport is wrong the
 # page is worse than no page.
 need_text docs/distribution.md "npx skills add calionauta/turvez" "the turvez install line is copyable"
+# The renamed-repo redirect is a data leak: `npx skills add calionauta/sommelier-ia`
+# still resolves (GitHub keeps the old name), clones the PRIVATE repo, finds 4 skills
+# and installs all of them globally. Measured 2026-12-08. The page must warn, and
+# no page may ever present that command as the partner install line.
+need_text docs/distribution.md "Never" "the renamed-repo leak is called out"
+need_text docs/distribution.md "sommelier-ia" "the old repo name is named in the warning"
+if grep -E '^\|' docs/distribution.md | grep -qE 'npx skills add [^` ]*sommelier-ia'; then
+  bad "distribution.md recommends 'npx skills add .../sommelier-ia' — that clones the PRIVATE repo and installs the engine"
+fi
+# The partner install line must point at the PUBLIC repo.
+need_text docs/distribution.md "npx skills add calionauta/degustia " "the partner skill install points at the public repo"
 # An agent that installs the skill must be told how, from the file it reads
 # first. Silence here means every install starts with a guess.
 need_text llms.txt "npx skills add calionauta/turvez" "the task index carries its own install line"

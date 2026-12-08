@@ -30,8 +30,14 @@ boundary — everything below follows from it.
 |---|---|---|
 | **Commercial partner** (diagnosis for a client) | the MCP only | `pi mcp add degustia --url https://degustia-mcp.calionauta.com/mcp` |
 | ...same, on another host | the MCP only | `opencode mcp add degustia --url <URL> --global` · `codex mcp add degustia --url <URL>` · `claude mcp add --transport http degustia <URL>` |
-| **Partner without an MCP-capable host** | the thin skill | `npx skills add <owner>/sommelier-ia -g` |
+| **Partner without an MCP-capable host** | the thin skill | `npx skills add calionauta/degustia -g` |
 | **turvez operator** (you) | turvez skill + clone | `npx skills add calionauta/turvez -g` |
+
+> **Never** write `npx skills add calionauta/sommelier-ia`: that was this repo's
+> name **before** it was renamed to `degustia-full`, and GitHub still redirects it.
+> The command resolves, clones the PRIVATE repo, finds 4 skills and installs all of
+> them — including this engine — into the partner's global skills directory. The
+> partner gets a working copy of the asset we do not sell. Measured 2026-12-08.
 
 A partner does **not** need a skill installed: the MCP hands over the interview
 script through `guide()` and as the resource

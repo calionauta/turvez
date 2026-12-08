@@ -7,7 +7,7 @@
 #     [--tag Automação] [--perfil Intermediario] [--k 4]
 #
 # Requires a degustia checkout:
-#   export DEGUSTIA_SKILL_DIR=~/Development/degustia/.agents/skills/cali-degustia-diagnostico
+#   export DEGUSTIA_SKILL_DIR=~/Development/degustia/.agents/skills/degustia-diagnostico
 # Without it, exits 2 with the manual fallback (hierarchy + websearch) instead
 # of failing silently — a fresh clone without degustia still gets direction.
 set -euo pipefail
