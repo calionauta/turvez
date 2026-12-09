@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.18](https://github.com/calionauta/turvez/compare/v0.1.17...v0.1.18) (2026-12-09)
+
+
+### Bug Fixes
+
+* **commit-msg:** nome de ferramenta e escopo, nao tipo; e o gate passa a ter teste ([e326cf9](https://github.com/calionauta/turvez/commit/e326cf9fc142a8983da743b2a24601350693d832))
+
 ## [0.1.17](https://github.com/calionauta/turvez/compare/v0.1.16...v0.1.17) (2026-12-09)
 
 
