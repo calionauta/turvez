@@ -161,6 +161,15 @@ run KV has no TTL. Full rules and the storage map: `docs/observability.md`.
 
 - Conventional Commits: `feat:`, `fix:`, `docs:`, `chore:`. Breaking changes
   use `!` or a `BREAKING CHANGE:` footer; release-please derives the version.
+- A tool or area name is a **scope**, never a type: `chore(engram): versiona o
+  pin`, not `engram: ...`. Types are the closed list in
+  `scripts/commit-msg-lint.sh`; anything else is rejected by the hook **and** by
+  CI. A rejected push fails only that range, so the cost is not a red main — it
+  is a release that silently never happens (measured: `engram:` blocked the run
+  and produced no tag and no release).
+- Versioning `.engram/config.json` is deliberate (the pin must travel with the
+  repo); `engram-pin.sh` writes it to `.git/info/exclude` by default, so
+  un-ignoring it is a human choice. Commit it as `chore(engram):`.
 - Merging the release PR tags and publishes the GitHub Release. Do not tag by
   hand after the `v0.1.0` bootstrap.
 - Run `./scripts/install-hooks.sh` once per clone: pre-commit recipe scan and

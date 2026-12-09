@@ -43,16 +43,26 @@ EOF
 chmod +x "$HOOKS_DIR/pre-commit" "$HOOKS_DIR/commit-msg"
 git -C "$ROOT" config --local core.hooksPath .githooks
 
-# Legacy cleanup: older versions of this script wrote .git/hooks/pre-commit.
-# That path is not versioned and not used while core.hooksPath points at
-# .githooks, but the global hook chains to it by absolute path, so a stale copy
-# keeps running the old command (e.g. `go test ./workflows/` after the layout
-# moved). Remove it only when it is ours — never delete another tool's hook.
-LEGACY="$(git -C "$ROOT" rev-parse --git-dir)/hooks/pre-commit"
-if [ -f "$LEGACY" ] && grep -q "turvez pre-commit" "$LEGACY" 2>/dev/null; then
-  rm -f "$LEGACY"
-  echo "removed stale legacy hook: $LEGACY"
-fi
+# Legacy cleanup: older versions of this script wrote the hooks into
+# .git/hooks/ instead of .githooks/.
+#
+# Those files are not versioned and do not run while core.hooksPath points at
+# .githooks — but they are not harmless. `.git/hooks/commit-msg` carried its OWN
+# copy of the allowed-types pattern, so the repo had two allowlists and the one
+# an editor or an agent finds first (`.git/hooks/`) was the dead one: reading it
+# answers the wrong question about what will actually block a commit. Measured:
+# diagnosing a rejected commit required opening the dead copy, concluding the
+# hook would have blocked it, then discovering core.hooksPath pointed elsewhere.
+#
+# Remove only when it is ours — never delete another tool's hook.
+GIT_DIR_PATH="$(git -C "$ROOT" rev-parse --git-dir)"
+for h in pre-commit commit-msg; do
+  LEGACY="$GIT_DIR_PATH/hooks/$h"
+  if [ -f "$LEGACY" ] && grep -q "turvez $h" "$LEGACY" 2>/dev/null; then
+    rm -f "$LEGACY"
+    echo "removed stale legacy hook: $LEGACY"
+  fi
+done
 
 echo "installed: core.hooksPath=.githooks"
 echo "  pre-commit: global hook + recipe tests (template checkout only)"
