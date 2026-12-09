@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.17](https://github.com/calionauta/turvez/compare/v0.1.16...v0.1.17) (2026-12-09)
+
+
+### Bug Fixes
+
+* **docs:** a linha de install apontava para um comando que vaza o repo privado ([f6d0ac0](https://github.com/calionauta/turvez/commit/f6d0ac042229c9899f8b292c43d5674bb2b93044))
+
+
+### Documentation
+
+* corrige o que o aviso do redirect afirmava sobre o vazamento ([e1340c9](https://github.com/calionauta/turvez/commit/e1340c9d58ad63d60db0c0b9a97cfd1db31ece02))
+* quickstart instala os hooks e setup checa o wmill ([f039c16](https://github.com/calionauta/turvez/commit/f039c168ea572a877090313981ee7f8db22b4aea))
+* skill publica do degustia renomeada para 'degustia' ([07c0d6e](https://github.com/calionauta/turvez/commit/07c0d6e4df235c7a4e5c788aa046b73616a3a56c))
+
 ## [0.1.16](https://github.com/calionauta/turvez/compare/v0.1.15...v0.1.16) (2026-11-20)
 
 
