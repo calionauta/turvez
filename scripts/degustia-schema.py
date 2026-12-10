@@ -100,6 +100,11 @@ def _falar(cmd: list[str]) -> dict:
                        f"{(proc.stderr or '').strip()[:200]}")
 
 
+def _pausa(segundos: float) -> None:
+    import time
+    time.sleep(segundos)
+
+
 def _falar_http(url: str) -> dict:
     """A mesma rodada JSON-RPC, sobre Streamable HTTP.
 
@@ -111,17 +116,31 @@ def _falar_http(url: str) -> dict:
 
     def rpc(payload: dict, session: str | None = None):
         corpo = json.dumps(payload).encode()
-        req = urllib.request.Request(url, data=corpo, method="POST")
-        req.add_header("Content-Type", "application/json")
-        req.add_header("Accept", "application/json, text/event-stream")
-        # The default `Python-urllib/x.y` UA is refused with 403 by the edge in
-        # front of the MCP (verified: 403 with it, 200 without). Naming
-        # ourselves is honest and is what makes this transport work at all.
-        req.add_header("User-Agent", "turvez-discovery-gate/1")
-        if session:
-            req.add_header("mcp-session-id", session)
-        with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:
-            return resp.headers.get("mcp-session-id"), resp.read().decode()
+
+        def uma_vez():
+            req = urllib.request.Request(url, data=corpo, method="POST")
+            req.add_header("Content-Type", "application/json")
+            req.add_header("Accept", "application/json, text/event-stream")
+            # The default `Python-urllib/x.y` UA is refused with 403 by the edge
+            # in front of the MCP (verified: 403 with it, 200 without). Naming
+            # ourselves is honest and is what makes this transport work at all.
+            req.add_header("User-Agent", "turvez-discovery-gate/1")
+            if session:
+                req.add_header("mcp-session-id", session)
+            with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:
+                return resp.headers.get("mcp-session-id"), resp.read().decode()
+
+        # The MCP itself never answers 409 (no such code path in the server):
+        # it comes from the edge when several CI jobs open sessions at once.
+        # A transient conflict must not fail a build that validated nothing,
+        # and it must not be retried forever either.
+        for tentativa in range(3):
+            try:
+                return uma_vez()
+            except urllib.error.HTTPError as exc:
+                if exc.code != 409 or tentativa == 2:
+                    raise
+                _pausa(1 + tentativa)
 
     def desembrulhar(texto: str) -> dict:
         # Streamable HTTP pode responder como SSE: `data: {...}` por linha.

@@ -177,6 +177,51 @@ mkdir -p "$C/automation/$ENGINE" "$EV" "$ROOT/env" "$ROOT/secrets/$CLIENT"
 # the directory that actually holds the source.
 if [ -f "$TEMPLATES/client.yaml" ]; then
   sed "s/TODO-CLIENT/$CLIENT/g; s/^engine: .*/engine: $ENGINE/" "$TEMPLATES/client.yaml" > "$C/client.yaml"
+  # The template keeps every engine's target block commented out, and the
+  # contract test demands the one the client actually uses: windmill needs
+  # `target.workspace` (one workspace per client is the tenancy rule). Activate
+  # the chosen engine's block here instead of leaving a client that fails its
+  # own test.
+  if [ "$ENGINE" = "windmill" ]; then
+    python3 - "$C/client.yaml" "$CLIENT" <<'PYWM'
+import pathlib, sys
+p, cliente = pathlib.Path(sys.argv[1]), sys.argv[2]
+linhas = []
+vinculo_executor = False
+for ln in p.read_text().splitlines():
+    # The template ships executor's `base_url` UNcommented (it is the default),
+    # so activating windmill's on top of it produces a duplicate key that the
+    # loader rejects. Reuse that line for windmill instead of adding another.
+    if ln.strip() == "base_url: http://127.0.0.1:4400" and not vinculo_executor:
+        ln = "  base_url: https://app.windmill.dev"
+        vinculo_executor = True
+    elif ln.strip() == "# base_url: https://app.windmill.dev":
+        continue
+    elif ln.strip().startswith("# workspace:"):
+        # Prefix, not equality: sed already substituted TODO-CLIENT.
+        ln = f"  workspace: {cliente}"
+    linhas.append(ln)
+p.write_text("\n".join(linhas) + "\n")
+PYWM
+  fi
+  # `go test` refuses a non-default engine without `engine_reason:`, so a
+  # scaffold that omits it hands over a client failing its own contract test —
+  # the same shape as the nango comment bug. The template carries the key
+  # commented out; this writes it uncommented so the human fills in the clause.
+  if [ -f "$ENGINES_JSON" ]; then
+    DEF="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("default","executor"))' "$ENGINES_JSON" 2>/dev/null || echo executor)"
+    if [ "$ENGINE" != "$DEF" ]; then
+      if ! grep -qE '^engine_reason:' "$C/client.yaml"; then
+        {
+          echo ''
+          echo '# Why this client is not on the default engine: name the contract'
+          echo '# clause (docs/client-spine.md#choosing-the-engine). go test refuses'
+          echo '# a non-default engine while this is empty.'
+          printf 'engine_reason: "TODO: why %s and not the default"\n' "$ENGINE"
+        } >> "$C/client.yaml"
+      fi
+    fi
+  fi
   # Record where each layer runs, separately (docs/cloud-remotes.md), and only
   # for the layers this client actually uses. The default engine holds its own
   # accounts, so a fresh client is asked about execution and nothing else: a

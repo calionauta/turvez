@@ -67,6 +67,20 @@ for engine in $ENGINES; do
     echo "ok: --engine=$engine scaffolds and validates"
   fi
 
+  # `validate.sh` checks structure; the client CONTRACT lives in `go test`, and
+  # nothing called it here. That gap is why a scaffold could omit a key its own
+  # test demands — windmill without `target.workspace`, dagu without
+  # `engine_reason:` — and the build stayed green. A scaffold that fails its
+  # own contract test is a broken scaffold, so assert it here.
+  if ! ct="$(cd "$HERE/.." && WORKFLOWS_DIR="$tmp/clients" go test ./clients/ 2>&1)"; then
+    echo "FAIL: a freshly scaffolded --engine=$engine client fails the client contract test:" >&2
+    printf '%s\n' "$ct" | grep -E 'recipes_test|deployment|engine_reason|workspace' \
+      | sed 's/^/    /' | head -6 >&2
+    failures=$((failures + 1))
+  else
+    echo "ok: --engine=$engine passes the client contract test"
+  fi
+
   # Every engine must also produce a coherent extraction plan via extract-client.py.
   # Previously dagu fell through to windmill commands (wmill flow preview).
   if ! plan="$(TURVEZ_OPS_DIR="$tmp" "$HERE/extract-client.py" probe 2>&1)"; then

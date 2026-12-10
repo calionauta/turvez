@@ -25,7 +25,8 @@
         "initial_delay": 2000000000,
         "max_delay": 30000000000,
         "multiplier": 2.0
-      }
+      },
+      "on_failure": "notify-failure"
     },
     {
       "id": "summarize",
@@ -38,8 +39,21 @@
       "metadata": {
         "expression": "{count: (.json.results | length)}"
       }
+    },
+    {
+      "id": "notify-failure",
+      "task": "notify.slack",
+      "type": "normal",
+      "timeout": 30000000000,
+      "metadata": {
+        "webhook_secret": "TODO_CLIENT_SLACK_WEBHOOK_URL",
+        "message": "TODO-CLIENT cron-job failed — see the run in the dagnats console."
+      }
     }
   ],
+  "aux_steps": {
+    "notify-failure": true
+  },
   "triggers": [
     {
       "id": "TODO-CLIENT-cron",
