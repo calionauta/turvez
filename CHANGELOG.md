@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.2.1](https://github.com/calionauta/turvez/compare/v0.2.0...v0.2.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **clients:** prosa sobre o broker nao e dependencia do broker ([4e18652](https://github.com/calionauta/turvez/commit/4e18652d4fe00665da994776056da4200ca5c44e))
+
+
+### Documentation
+
+* AGENTS.md volta ao orçamento e ARCHITECTURE.md volta a ser verdade ([ff95431](https://github.com/calionauta/turvez/commit/ff95431773cc06146b7567b0a4c2d932c7ef7b67))
+* um agente fresco sabe o que fazer quando alguém pede um cliente novo ([844e721](https://github.com/calionauta/turvez/commit/844e721f02600cee8375f98d5959553d5ec0cccc))
+
 ## [0.2.0](https://github.com/calionauta/turvez/compare/v0.1.18...v0.2.0) (2026-12-10)
 
 
