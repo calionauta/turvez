@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/calionauta/turvez/compare/v0.2.1...v0.2.2) (2026-12-10)
+
+
+### Documentation
+
+* Rules sai do AGENTS.md para docs/rules.md (150 linhas, nada perdido) ([986f6f3](https://github.com/calionauta/turvez/commit/986f6f380a26607918a60fca9fd845d2739cf3e2))
+
 ## [0.2.1](https://github.com/calionauta/turvez/compare/v0.2.0...v0.2.1) (2026-12-10)
 
 
