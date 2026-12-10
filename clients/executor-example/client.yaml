@@ -1,0 +1,36 @@
+# Worked example of the DEFAULT engine (executor), next to `example-client`,
+# which is the worked example of the exception path (dagnats).
+#
+# Read this one to see the four surfaces wired in one app: a tool an agent
+# calls, a webhook that stores an event, a durable workflow, and a schedule.
+# Read `example-client` when a contract forbids agent-written code at runtime.
+client: executor-example
+description: Worked example of the default engine — webhook, workflow, schedule, approvals.
+
+# executor | dagnats | windmill | dagu. The default comes from engines.json;
+# this line is here because a manifest always wins over the default.
+engine: executor
+
+runtime: shared        # shared | dedicated
+
+target:
+  # Where the app is served. Self-host is one container on port 4400.
+  base_url: http://127.0.0.1:4400
+
+data_class: normal
+owner: example
+
+discovery: single
+
+# Per-layer hosting. This client uses ONE layer — the engine — because the
+# default engine holds its own accounts. There is no broker line to answer,
+# which is exactly what "no other system by default" means in practice.
+deployment:
+  executor: self_hosted   # cloud | self_hosted
+
+# Credentials are a layer, not an engine. `none` is the default-engine shape:
+# the app's requirements.ts declares its own accounts and the runtime attaches
+# them at call time. A broker is added only when the credential must live
+# outside the runtime (docs/access-plane.md).
+access:
+  enabled: false

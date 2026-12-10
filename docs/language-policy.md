@@ -1,12 +1,15 @@
-# Language policy: Go for the nodes, TypeScript/Python only for the graph
+# Language policy: Go for services and nodes, TypeScript for an Executor app
 
-Status: normative. Enforced by `scripts/lint-scripts.sh`, which runs inside
-`make validate` and CI.
+Status: normative. Enforced by `scripts/lint-scripts.sh` (Windmill/dagnats) and
+`scripts/check-executor.sh` (default engine), both inside `make validate` and CI.
 
 ## The rule
 
 | What | Language | Why |
 |---|---|---|
+| An **Executor app** (the default engine) | **TypeScript** | An app *is* a TypeScript program — that is the engine's shape, not a language choice. The rule that keeps it safe is not the language but the boundary below: `domain/` must not import `apps`. |
+| An **Executor `domain/` or `integrations/` module** | TypeScript, engine-free | No `apps` import, no `ctx`, no I/O ownership. It is what survives an engine change and what is testable without a server. `check-executor.sh` fails the build when the import appears. |
+| A capability that needs Go (goai, a typed service, the worker) | **Go service**, called by the app as a tool | The app is a thin surface; the loop lives in Go, the same pattern as `docs/genkit.md`. Never a second engine. |
 | A **script node** — the code that does the work (fetch, transform, notify, gate) | **Go** | The compiler validates the inputs, so Windmill's schema and generated UI come from a real signature instead of a guess. Same language as the dagnats handlers, so logic can move between engines. |
 | A **dagnats recipe** | JSON + the 12 registered Go tasks | Recipes are data; the handlers are Go and gated by `go test`. |
 | A **dagnats handler** (new task) | **Go** | `internal/handlers/`, table tests, human lands it. |
@@ -15,9 +18,14 @@ Status: normative. Enforced by `scripts/lint-scripts.sh`, which runs inside
 | Repo tooling (`scripts/*.py`, the gates, the eval loop) | Python, unchanged | Out of scope: it never reaches a client's runtime. |
 | A sandbox one-off (level 1) | Anything, in `scratch/` | Out of scope: it runs once and never becomes a node. |
 
-No JavaScript, no Bash for logic, no PHP, no Rust in a script node. If a client
-needs a language the engine supports but this table does not, that is an operator
-decision, not an agent decision — stop and ask.
+No JavaScript, no Bash for logic, no PHP, no Rust in a script node. An Executor
+app is the one place TypeScript is the *required* language, because the runtime
+compiles the app and exposes its tools; that is a property of the engine, not a
+relaxation of this rule. Business rules do not live in the app's tool handlers —
+they live in `domain/`, which is portable and testable.
+
+If a client needs a language the engine supports but this table does not, that is
+an operator decision, not an agent decision — stop and ask.
 
 A local model (SLM rewrite, cross-encoder reranker, embeddings) is an
 **external inference service**, not a script node: a Go node calls it over HTTP.
@@ -26,7 +34,7 @@ itself is **Go/ONNX by default** — infrastructure, outside the engine. A
 Python/FastEmbed service is an exception only when it has a model the Go path
 does not.
 
-## Why Go for the nodes
+## Why Go for the nodes (Windmill and dagnats)
 
 The failure this prevents is specific: an LLM writes a Python step, the flow
 lints clean (`wmill lint` checks the schema, not the body), the push succeeds,

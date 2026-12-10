@@ -1,0 +1,8 @@
+{
+  "name": "personal-ping",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "apps": "2.0.0-beta.80"
+  }
+}

@@ -1,19 +1,24 @@
 #!/usr/bin/env bash
 # validate.sh — run every engine gate that applies to this checkout.
 #
-# engines.json declares three engines (docs/client-spine.md), so `make validate` cannot be
-# a single engine's validator: a Windmill-only ops repo has no dagnats recipes
-# and must still pass, and a dagnats repo must not be forced to install wmill.
+# engines.json declares the engines (docs/client-spine.md), so `make validate`
+# cannot be a single engine's validator: a Windmill-only ops repo has no dagnats
+# recipes and must still pass, and a dagnats repo must not be forced to install
+# wmill.
 #
 # What runs:
 #   dagnats   -> `dagnats workflow validate` for every recipe (needs the CLI)
 #   windmill  -> `scripts/check-windmill.sh` (needs the wmill CLI)
+#   executor  -> `scripts/check-executor.sh` (no server, no CLI)
+#   dagu      -> YAML + DAG shape check (no dagu binary assumed)
 #
 # A gate is skipped, not failed, when its engine has no source in this
 # checkout. If client folders exist but NO engine has any source, that is a
 # real failure: the checkout is malformed. The per-client structural rules
 # (client.yaml present, engine dir matches the manifest, one engine per client)
-# are `go test ./clients/`'s job, not this script's.
+# are `go test ./clients/`'s job, not this script's — except for the rule added
+# at the end: a client that declares the DEFAULT engine and has no source for it
+# is a broken gate, not a draft.
 #
 # Usage:
 #   ./scripts/validate.sh
@@ -65,6 +70,22 @@ if ! pin_out="$("$HERE/check-dagnats-pin.sh" "$(cd "$HERE/.." && pwd)" 2>&1)"; t
   printf '%s\n' "$pin_out" >&2
   failed=1
 fi
+
+# --- executor -------------------------------------------------------------
+# Collected before the dagnats/windmill gates so a checkout whose only engine is
+# the default does not fall through to "no automation source" — the bug that left
+# dagu clients unvalidated when that engine was added.
+EX_JSON="$ROOT/engines.json"
+[ -f "$EX_JSON" ] || EX_JSON="$(cd "$HERE/.." && pwd)/engines.json"
+DEFAULT_ENGINE="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("default",""))' "$EX_JSON" 2>/dev/null || true)"
+
+ex_dirs=()
+for root in "${ROOTS[@]}"; do
+  [ -d "$root" ] || continue
+  while IFS= read -r d; do
+    [ -n "$d" ] && ex_dirs+=("$d")
+  done < <(find "$root" -type d -path '*/automation/executor' -prune -print 2>/dev/null | sort)
+done
 
 # --- dagnats --------------------------------------------------------------
 if [ "${#recipes[@]}" -gt 0 ]; then
@@ -127,6 +148,17 @@ if [ "${#wm_dirs[@]}" -gt 0 ]; then
   runs=$((runs + 1))
 fi
 
+if [ "${#ex_dirs[@]}" -gt 0 ]; then
+  echo "== executor (${#ex_dirs[@]} dir(s))"
+  if ! ex_out="$(TURVEZ_OPS_DIR="$ROOT" "$HERE/check-executor.sh" 2>&1)"; then
+    printf '%s\n' "$ex_out" >&2
+    failed=1
+  else
+    printf '%s\n' "$ex_out"
+  fi
+  runs=$((runs + 1))
+fi
+
 if [ "${#dagu_dags[@]}" -gt 0 ]; then
   echo "== dagu (${#dagu_dags[@]} DAG(s))"
   # No dagu binary is assumed (level 2 only, docs/script-execution.md). The gate
@@ -168,6 +200,38 @@ PY
     done
   fi
   runs=$((runs + 1))
+fi
+
+if [ "$failed" -ne 0 ]; then
+  echo "validate: FAILED" >&2
+  exit 1
+fi
+
+# --- the default engine must have source ----------------------------------
+# A client that declares an engine and has no automation/<engine>/ is normally a
+# draft (`go test ./clients/` logs it). It is NOT a draft when the engine is the
+# default: the scaffold installs one, so an empty default means that client's
+# gate validates nothing while reading green — the failure mode that once made
+# an unsupported dagu client look supported.
+if [ -n "$DEFAULT_ENGINE" ]; then
+  for root in "${ROOTS[@]}"; do
+    [ -d "$root" ] || continue
+    for d in "$root"/*/; do
+      [ -d "$d" ] || continue
+      name="$(basename "$d")"
+      case "$name" in _template|_templates) continue ;; esac
+      mf="$d/client.yaml"
+      [ -f "$mf" ] || continue
+      declared="$(awk -F: '$1=="engine"{v=$2; sub(/#.*/,"",v); gsub(/[[:space:]"]/,"",v); print v; exit}' "$mf" 2>/dev/null)"
+      [ "$declared" = "$DEFAULT_ENGINE" ] || continue
+      src="$d/automation/$DEFAULT_ENGINE"
+      if [ ! -d "$src" ] || [ -z "$(ls -A "$src" 2>/dev/null)" ]; then
+        echo "validate: $name declares the default engine ($DEFAULT_ENGINE) but ${src#"$ROOT"/} has no source" >&2
+        echo "  scaffold one: TURVEZ_OPS_DIR=$ROOT ./scripts/new-client.sh $name" >&2
+        failed=1
+      fi
+    done
+  done
 fi
 
 if [ "$failed" -ne 0 ]; then

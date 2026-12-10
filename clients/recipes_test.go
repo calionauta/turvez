@@ -510,6 +510,21 @@ func TestDeploymentIsPerLayer(t *testing.T) {
 	if msg := deploymentError(map[string]string{"nango": "cloud"}, "dagnats", false); msg != "" {
 		t.Fatalf("a client that never touches Nango was asked to declare it: %s", msg)
 	}
+	// The default engine holds its own accounts: it declares where IT runs and is
+	// never asked about a broker. Scaffolding one is the substrate this default
+	// exists to remove (scripts/new-client.sh only copies nango/ when a broker
+	// layer was actually chosen).
+	if msg := deploymentError(map[string]string{"executor": "self_hosted"}, "executor", false); msg != "" {
+		t.Fatalf("default engine with its own accounts was asked about a broker: %s", msg)
+	}
+	// An explicit broker on a default-engine client is allowed — the access
+	// plane is a decision — but then it must be recorded like any other layer.
+	if msg := deploymentError(map[string]string{"executor": "cloud", "nango": "cloud"}, "executor", true); msg != "" {
+		t.Fatalf("default engine with an opt-in broker rejected: %s", msg)
+	}
+	if msg := deploymentError(map[string]string{"nango": "cloud"}, "executor", true); msg == "" {
+		t.Fatal("default engine declared no hosting at all and was accepted")
+	}
 	for _, bad := range []struct {
 		fields map[string]string
 		engine string
@@ -519,6 +534,8 @@ func TestDeploymentIsPerLayer(t *testing.T) {
 		{map[string]string{"windmill": "cloud"}, "windmill", true},
 		{map[string]string{"windmill": "cloud", "nango": "both"}, "windmill", true},
 		{map[string]string{"windmill": "TODO-CLIENT", "nango": "cloud"}, "windmill", true},
+		{map[string]string{}, "executor", false},
+		{map[string]string{"executor": "both"}, "executor", false},
 	} {
 		if msg := deploymentError(bad.fields, bad.engine, bad.nango); msg == "" {
 			t.Fatalf("unrecorded/invalid hosting accepted: %#v", bad.fields)
@@ -571,10 +588,21 @@ func hostingChoice(layer, value string) string {
 	}
 }
 
-// deploymentError keeps Windmill and Nango separate on purpose: a client can
-// run its engine on Cloud and its broker on the client's own host (or the
-// reverse). One answer for both would hide that.
+// deploymentError keeps each layer separate on purpose: a client can run its
+// engine on Cloud and its broker on the client's own host (or the reverse). One
+// answer for every layer would hide that.
+//
+// The default engine is asked about itself and NOT about a broker, because it
+// holds its own accounts — a fresh client has no broker layer at all, and
+// demanding a hosting answer for one would re-introduce the substrate this
+// default removes. An engine that has no credential store (dagnats, windmill)
+// keeps the broker question, since its recipes call SaaS APIs through one.
 func deploymentError(fields map[string]string, engine string, usesNango bool) string {
+	if engine == "executor" {
+		if msg := hostingChoice("executor", fields["executor"]); msg != "" {
+			return msg
+		}
+	}
 	if engine == "windmill" {
 		if msg := hostingChoice("windmill", fields["windmill"]); msg != "" {
 			return msg
@@ -658,12 +686,16 @@ func TestNoRealClientsInTemplate(t *testing.T) {
 	}
 	allowed := map[string]bool{
 		"_templates": true, "_template": true,
-		"example-client": true, "ops": true, "personal": true,
+		// One worked example per engine kind: `executor-example` is the default
+		// engine, `example-client` the exception path. Both are fixtures the
+		// tests read, not customers.
+		"executor-example": true,
+		"example-client":   true, "ops": true, "personal": true,
 	}
 	for _, d := range clientFolders(t) {
 		base := filepath.Base(d)
 		if !allowed[base] {
-			t.Errorf("real client %q in template repo — move to turvez-ops (docs/ops-repo.md); template keeps only _templates/_template/example-client/ops/personal", base)
+			t.Errorf("real client %q in template repo — move to turvez-ops (docs/ops-repo.md); template keeps only _templates/_template/executor-example/example-client/ops/personal", base)
 		}
 	}
 }
@@ -1021,6 +1053,21 @@ func TestClientManifests(t *testing.T) {
 			t.Errorf("%s: %s", manifest, msg)
 		}
 
+		// An engine that is not the default is a decision, and a decision with no
+		// stated reason is indistinguishable from drift. The default needs none:
+		// it is the absence of a reason. This is the only place the repo asks a
+		// human "why this engine", so it costs one line per exception.
+		// `ops/` is the platform namespace, not a client: its automations watch our
+		// own runtime (e.g. the dagnats DLQ), so it is engine-bound by nature.
+		if engine != defaultEngine(t) && fields["engine_reason"] == "" {
+			switch filepath.Base(dir) {
+			case "ops", "example-client", "executor-example":
+			default:
+				t.Errorf("%s: engine %q is not the default (%s) — add `engine_reason:` naming the contract clause (docs/client-spine.md#choosing-the-engine)",
+					manifest, engine, defaultEngine(t))
+			}
+		}
+
 		// Count active engine dirs; more than one means the manifest and the
 		// tree disagree, which is the failure mode the docs promise to catch.
 		var active []string
@@ -1066,16 +1113,94 @@ func hasAutomationTree(dir string) bool {
 // scripts/validate.sh and scripts/verify-isolation.sh read the same file, so
 // adding an engine is one edit instead of four.
 type enginesConfig struct {
-	Default string                     `json:"default"`
-	Engines map[string]json.RawMessage `json:"engines"`
+	Default          string                     `json:"default"`
+	Engines          map[string]json.RawMessage `json:"engines"`
+	CredentialLayers map[string]json.RawMessage `json:"credential_layers"`
+}
+
+// TestCredentialLayerIsNotAnEngine pins the distinction the catalogue exists to
+// make: an engine executes a client's automation, a credential layer stores
+// accounts for one. Conflating them is what made every client scaffold a broker
+// it did not need, so the manifest has to carry `layer` explicitly rather than
+// letting the set of names imply it.
+func TestCredentialLayerIsNotAnEngine(t *testing.T) {
+	raw, err := os.ReadFile("../engines.json")
+	if err != nil {
+		t.Skip("no engines.json in this checkout")
+	}
+	var cfg enginesConfig
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatalf("engines.json: %v", err)
+	}
+	seen := map[string]bool{}
+	for name, body := range cfg.Engines {
+		var e struct {
+			Layer string `json:"layer"`
+		}
+		if err := json.Unmarshal(body, &e); err != nil {
+			t.Fatalf("engines[%s]: %v", name, err)
+		}
+		switch e.Layer {
+		case "execution":
+		case "auxiliary":
+			// dagu: runs on the host, never a product surface, never a second
+			// engine beside the client's own. Still execution, not credential.
+		case "credential":
+			t.Errorf("engines[%s] is declared as a credential layer inside `engines` — "+
+				"a layer is not an engine (a client's engine is where automation runs); "+
+				"declare it in `credential_layers` and keep the two decisions separate", name)
+		case "":
+			t.Errorf("engines[%s] has no `layer` — say whether it executes automation or stores credentials", name)
+		default:
+			t.Errorf("engines[%s] has unknown layer %q (want execution)", name, e.Layer)
+		}
+		seen[name] = true
+	}
+	// The default must be an execution engine: a client that lands on the
+	// default lands somewhere its automation runs.
+	if cfg.Default == "" {
+		t.Fatal("engines.json declares no default")
+	}
+	if !seen[cfg.Default] {
+		t.Fatalf("default %q is not a declared execution engine", cfg.Default)
+	}
+	for layer := range cfg.CredentialLayers {
+		if layer == "comment" {
+			continue // the manifest's own note, not a layer
+		}
+		if seen[layer] {
+			t.Errorf("%q is both an engine and a credential layer", layer)
+		}
+		// The default engine holds its own accounts, so it must NOT be a
+		// credential layer — that is why a fresh client needs no broker at all.
+		if layer == cfg.Default {
+			t.Errorf("the default engine %q is listed as a credential layer — it holds its own accounts", cfg.Default)
+		}
+	}
 }
 
 // loadEngines returns the set of known engine names. A missing or malformed
 // engines.json falls back to the built-in set so a checkout pinned to an older
 // release (which had no engines.json) still validates.
+// defaultEngine reads the default from engines.json — the one place that states
+// it. Hardcoding "executor" here would let engines.json and the tests drift, and
+// this file exists to stop exactly that.
+func defaultEngine(t *testing.T) string {
+	t.Helper()
+	raw, err := os.ReadFile("../engines.json")
+	if err != nil {
+		t.Fatalf("engines.json: %v", err)
+	}
+	var cfg enginesConfig
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatalf("engines.json: %v", err)
+	}
+	return cfg.Default
+}
+
 func loadEngines(t *testing.T) map[string]bool {
 	t.Helper()
-	fallback := map[string]bool{"dagnats": true, "windmill": true, "dagu": true}
+	fallback := map[string]bool{"executor": true, "dagnats": true, "windmill": true, "dagu": true}
 	raw, err := os.ReadFile("../engines.json")
 	if err != nil {
 		return fallback

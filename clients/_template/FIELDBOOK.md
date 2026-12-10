@@ -84,6 +84,23 @@ The separator lives in `naming.json` at the template root; change it there, then
 
 ## 5. Operation (copy-paste)
 
+Executor clients (`engine: executor`, the default) — an app, not a recipe:
+
+```bash
+CLIENT=TODO-CLIENT
+./scripts/check-executor.sh                      # structure, no server
+executor apps create --name "$CLIENT example" --files clients/$CLIENT/automation/executor/apps/example
+executor apps deploy --app <id> --files clients/$CLIENT/automation/executor/apps/example
+# runs: the app's Workflows tab (start, result, failure reason, terminate)
+# pending approvals: the dashboard, or the prompt of the agent that asked
+```
+
+An empty `automation/executor/` fails the gate: the scaffold installs an example
+app, so nothing there means the gate validates nothing. Detail:
+`skills/turvez/references/executor.md`.
+
+dagnats clients (`engine: dagnats`) — the recipe path:
+
 ```bash
 CLIENT=TODO-CLIENT
 dagnats workflow validate clients/$CLIENT/automation/dagnats/*.json
@@ -99,6 +116,19 @@ Alerts: `on_failure` → notify (layer 1) + `ops.dlq-watchdog` (layer 2) + exter
 Windmill clients (`engine: windmill`): the commands above are the dagnats path.
 Use `wmill flow preview <dir>` then `wmill flow push <dir> "f/<client>/<flow>"`
 one item at a time — never `wmill sync push` (`skills/turvez/references/windmill.md`).
+
+## 5b. Retention (agree before go-live, per store)
+
+`docs/observability.md` rule 7 applies to every engine: **retention is a
+deployment decision, not a config default**, and an auditor reads it as one row
+per store. Fill this in when the client asks "where is the record of what ran?".
+
+| Store | Window | Who agreed | Purge / export |
+|---|---|---|---|
+| Tool calls (Activity) | 30d — engine-managed, not configurable | | export if longer is required |
+| Traces | 7d / ≤1 GiB by default, or OTLP to our collector | | point OTLP at our store |
+| Workflow runs + step receipts | TODO-CLIENT | | |
+| LLM prompts + responses | TODO-CLIENT | | |
 
 ## 6. Decisions (log, 1 line each)
 

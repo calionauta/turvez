@@ -89,8 +89,15 @@ OPS=$PWD; cd $TURVEZ_CHECKOUT && WORKFLOWS_DIR=$OPS/clients go test ./clients/
 The ops repo has no `scripts/` of its own — every script is invoked from
 `$TURVEZ_CHECKOUT` with `TURVEZ_OPS_DIR` pointing here.
 
-Windmill is the default. dagnats is the exception and needs the operator's
-explicit go-ahead — state the criterion, state the cost, ask, then record it.
+Executor is the default: an app under `automation/executor/apps/<app>/`, holding
+its own accounts, with no broker and no Postgres to operate. Every other engine is
+an exception and needs the operator's explicit go-ahead — state the criterion,
+state the cost, ask, then record it:
+
+- `dagnats` when the contract forbids code an agent wrote from running at runtime.
+- `windmill` when someone other than us operates a form/dashboard, or step replay
+  is required.
+- `dagu` for a recurrent shell job (level 2 only).
 
 ## Playbook
 
@@ -108,11 +115,13 @@ Validate from the template checkout (go needs its module context):
 ## Layout
 
 - `clients/<client>/README.md` — fieldbook (copy from `clients/_template/FIELDBOOK.md`).
-- `clients/<client>/automation/windmill/<flow>/` — **the default**: flows, `flow.yaml` + scripts.
-- `clients/<client>/automation/dagnats/*.json` — the **exception path**: recipes, names `<client>.<wf>`, triggers `<client>-…`.
-- `clients/<client>/client.yaml` — engine, runtime, target. **Windmill is the
-  default** (`engines.json`); dagnats is chosen with `--engine=dagnats` when the
-  criteria in `docs/client-spine.md#choosing-the-engine` say so, and only after
+- `clients/<client>/automation/executor/apps/<app>/` — **the default**: one app =
+  one deploy. `index.ts` is the entry point, `package.json` is required.
+- `clients/<client>/automation/windmill/<flow>/` — exception: flows, `flow.yaml` + scripts.
+- `clients/<client>/automation/dagnats/*.json` — exception: recipes, names `<client>.<wf>`, triggers `<client>-…`.
+- `clients/<client>/client.yaml` — engine, runtime, target. **Executor is the
+  default** (`engines.json`); another engine is chosen with `--engine=<name>` when
+  the criteria in `docs/client-spine.md#choosing-the-engine` say so, and only after
   confirming the reason with the operator.
 - `env/<client>.env.example` — secret NAMES (commit); `env/<client>.env` — values (never).
 - `secrets/<client>/env.age` — ciphertext (commit with -f); `secrets/<client>/.recipients` — age pubkeys.
@@ -120,8 +129,10 @@ Validate from the template checkout (go needs its module context):
 ## Rules
 
 - Secrets by NAME in JSON/flows. Never values.
-- One engine per client. A client with both `automation/windmill/` and
-  `automation/dagnats/` fails the contract test on purpose.
+- One **execution engine** per client. A client with two engine directories fails
+  the contract test on purpose. Credentials are a separate layer: the default app
+  holds its own accounts, and a broker is added only when the credential must live
+  outside the runtime.
 - `TURVEZ_CHECKOUT` env points at the template clone (validate/register/smoke run from there).
 - Never push this repo to a public remote.
 

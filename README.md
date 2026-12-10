@@ -14,13 +14,15 @@ The repo is **not** the runtime. It is the **spine**.
 
 | Choice | Gets |
 | --- | --- |
-| **Windmill** — default | most automation work |
-| **dagnats** — exception | typed, audit-friendly, no arbitrary code |
-| **Dagu** — level 2 | script-shaped jobs only |
+| **Executor** — default | most automation work; needs nothing beside itself |
+| **dagnats** — exception | typed, audit-friendly, **no agent-written code at runtime** |
+| **Windmill** — exception | a form/dashboard/app someone else operates; step replay |
+| **Dagu** — level 2 | script-shaped jobs only (backup, rsync, SSH) |
 
 **Layers** sit around the engine and never become a second orchestrator:
 
-- **Nango** — credentials and agent tools
+- **Nango** — credentials and agent tools (*only when the credential must live in
+  a broker separate from execution*; the default engine holds its own accounts)
 - **LLM gateway** — model calls
 - **Retrieval** — documents
 
@@ -29,10 +31,11 @@ The repo is **not** the runtime. It is the **spine**.
 | Layer | What it is | What it serves | Where it runs |
 |---|---|---|---|
 | **Spine** (this repo) | `clients/<client>/`, `client.yaml`, fieldbook, `env/` + age, evals, gates | source of truth, tenancy, review, rollback | git — public template / private ops |
-| **Windmill** — default engine | flows under `automation/windmill/`, Go script nodes, UI/forms, step-level replay | most client work; an operator who is not you | one instance, one workspace per client |
+| **Executor** — default engine | TypeScript apps under `automation/executor/apps/`: tools, durable workflows (`step.do` + retries), cron, webhooks, per-tool approvals, own accounts, own SQLite; one MCP endpoint per host | most client work; nothing else to operate | one container with an embedded database; Cloud or self-host |
+| **Windmill** — exception engine | flows under `automation/windmill/`, Go script nodes, UI/forms, step-level replay | a form/dashboard an operator who is not you uses; step-level replay of a pipeline | one instance, one workspace per client |
 | **dagnats** — exception engine | Go worker + 12 generic tasks + embedded NATS JetStream, `go test` gate | typed contracts, native approvals, no arbitrary code, one binary, Apache-2.0 | one binary; shared or dedicated |
 | **Dagu** — level 2 | YAML DAGs over commands the client already has | recurrent script/SSH/Docker/backup jobs | separate binary, no DB; source under `automation/dagu/`, deployed to a dags dir |
-| **Nango** — credential/tool layer | OAuth store, HTTP proxy, Agent Sessions (MCP) | SaaS auth without raw tokens; tool discovery for agents | Node + Postgres; **one instance per client** by default, Cloud or a shared pilot broker on request (`docs/access-plane.md`) |
+| **Nango** — credential/tool layer, opt-in | OAuth store, HTTP proxy, Agent Sessions (MCP) | SaaS auth without raw tokens when the credential must live **outside** the execution runtime: several agents on one connection, a policy ceiling enforced outside it, or `data_class: sensitive` | Node + Postgres; **one instance per client** by default, Cloud or a shared pilot broker on request (`docs/access-plane.md`). Never scaffolded: a default-engine client has no broker layer |
 | **LLM gateway** | OpenAI-compatible endpoint behind `llm.complete` | one auditable model-call surface, per-client keys/cost | per deployment profile |
 | **Genkit** — optional capability, not an engine | bounded, human-watched agent loop in a Go service (`cmd/<client>-agent`) | review/rewrite, triage with read-only tools, extraction with a critic; goai is still the only model path | scaffolded per client (`scripts/new-agent-service.sh`), in front of its engine |
 | **Retrieval** — per-client capability | long context, or Go + [Bleve](https://github.com/blevesearch/bleve): index ~256-512-token chunks (the routing unit), **read their parent section (the reading unit)** under hard token/candidate caps (`docs/retrieval.md`). **PageIndex** (tree index + LLM traversal, MIT) is an eval-gated alternative for long hierarchical documents needing multi-hop/ exact page traceability. | answering from documents; a calibrated cutoff refuses rather than filling the prompt with noise | alongside the client's engine |
@@ -40,9 +43,11 @@ The repo is **not** the runtime. It is the **spine**.
 | **Evals** | promptfoo + `select-cases.py` / `windmill-job-to-run.py` | quality gate before and after a change | local / CI |
 | **Sandbox** | `scripts/sandbox-run.sh` | one-off scripts, zero residue | local Docker |
 
-**One orchestrator per client.** Nango, the gateway and retrieval are layers:
-they sit in front of Windmill or dagnats, they do not replace either. Running
-two engines for one client is a test failure (`TestClientManifests`).
+**One execution engine per client.** Nango, the gateway and retrieval are layers:
+they sit in front of the engine, they do not replace it. Running two engines for
+one client is a test failure (`TestClientManifests`). Credentials stopped being
+one of those layers by default — the default engine holds its own accounts, and a
+broker is an explicit choice (`engines.json` → `credential_layers`).
 
 ## Related tooling (evaluated, not installed)
 
@@ -104,8 +109,9 @@ flowchart TD
     Q0 -->|"TURVEZ_PIN"| OPS["private ops repo<br/>real clients"]
 
     OPS --> Q1{"Q1. Which engine?"}
-    Q1 -->|"new client"| WM["Windmill — default<br/>UI/forms · replay · Go nodes"]
-    Q1 -->|"typed contracts · no arbitrary code<br/>one binary · Apache-2.0"| DG["dagnats — exception<br/>worker + 12 tasks · go test"]
+    Q1 -->|"nothing rules it out"| EX["Executor — default<br/>TS apps · own accounts<br/>1 container · no broker"]
+    Q1 -->|"contract forbids agent-written<br/>code at runtime · typed tasks"| DG["dagnats — exception<br/>worker + 12 tasks · go test"]
+    Q1 -->|"a form/dashboard someone<br/>else operates · step replay"| WM["Windmill — exception<br/>UI/forms · replay · Go nodes"]
     Q1 -->|"recurrent shell job"| DU["Dagu — level 2<br/>not integrated"]
 
     OPS --> Q15{"Q1.5. Agent loop with tools?"}
@@ -144,9 +150,12 @@ flowchart TD
 **Hard defaults** — the facts that settle most asks, and the only row an
 interview changes:
 
-- One orchestrator per client; `client.yaml` wins once it exists. Never two
-  engines.
-- Windmill unless a contract criterion says dagnats; Dagu is level 2 only.
+- One **execution engine** per client; `client.yaml` wins once it exists. Never
+  two engines. Credentials are a separate layer, not one of the two.
+- Executor unless a contract criterion says otherwise: dagnats when the contract
+  forbids agent-written code at runtime, Windmill when someone else operates a
+  form or dashboard, Dagu when it is a recurrent shell job. A credential broker
+  is added only when the credential must live outside the runtime.
 - Shared host and profile B (managed) unless regulation, client-owned infra, a
   noisy neighbour or a per-client upgrade window says dedicated.
 - Call a system of record at the source; for documents, index chunks and read
@@ -155,7 +164,8 @@ interview changes:
 - Genkit only when a human watches the loop; the durable result becomes a run in
   the client's engine.
 - A page with no API: `agent-browser read`, then `flow` to find the endpoint; a
-  browser only in a Windmill Go node, never a dagnats recipe (`docs/browser.md`).
+  browser only in an engine node that can run it (Windmill Go node, Executor
+  app), never a dagnats recipe (`docs/browser.md`).
   An **app** with no page worth scripting: capture the traffic once (mitmproxy →
   HAR) to answer "is there an endpoint?" — then either `http.request` or the
   browser stays. When there is no HTTP to replay, that is **not an automation**, and
@@ -174,17 +184,18 @@ internal/handlers/          the 12 stable tasks
 internal/secret/            env + age loader
 internal/opshttp/           human-approval shim
 clients/_template/          skeleton: client.yaml, FIELDBOOK, recipes, evals
-clients/example-client/     worked example (dagnats + recipes)
+clients/executor-example/   worked example, DEFAULT engine (executor)
+clients/example-client/     worked example, exception path (dagnats + recipes)
 clients/ops/                platform automations (DLQ watchdog)
 clients/personal/           your own namespace
 env/<client>.env.example    secret NAMES (committed)
 secrets/<client>/           age recipients + ciphertext
-engines.json                engine policy; "default": "windmill"
+engines.json                engine catalogue; "default": "executor"
 scripts/                    scaffolds, gates, extraction, evals
 docs/ skills/               references; the skill is the agent entry point
 ```
 
-The template keeps only `_template/`, `example-client/`, `ops/`, `personal/`.
+The template keeps only `_template/`, `executor-example/`, `example-client/`, `ops/`, `personal/`.
 A real client name fails `TestNoRealClientsInTemplate` and must move to the ops
 repo (`docs/ops-repo.md`).
 
@@ -208,7 +219,7 @@ OPS=$PWD; cd $TURVEZ_CHECKOUT && WORKFLOWS_DIR=$OPS/clients go test ./clients/
 
 ```text
 clients/<client>/
-  client.yaml               engine: windmill|dagnats|dagu
+  client.yaml               engine: executor|dagnats|windmill|dagu
                             runtime: shared|dedicated, target, data_class, owner
   README.md                 fieldbook: context, contacts, systems, triggers, runbook
   automation/<engine>/      the active source; exactly one engine directory
@@ -261,7 +272,7 @@ What changes is who approves.
 
 | Case | What you need | What you get | Cost you keep |
 |---|---|---|---|
-| **You autonomous** — `clients/personal/` | Windmill (default) or the dagnats binary, one Nango client | recipes in git, replay, approvals addressed to you | you are the approver; `catalog/policy.yaml` is one file |
+| **You autonomous** — `clients/personal/` | the default engine alone (one container, no broker) | apps in git, approvals addressed to you | you are the approver; `catalog/policy.yaml` is one file |
 | **Solo + 1-2 clientes** | + `env/<client>.env`, one workspace per client | per-client secrets, isolation by folder and name prefix | a Nango client id per client; a real secret store |
 | **Consultoria, 5-20 automações** | + a dedicated host (`runtime: dedicated`) | `scripts/extract-client.py` cutover, per-client recipients | someone on call for the 3am failure |
 | **Empresa pequena, 1 dono** | profile A/B from `docs/deployment-profiles.md` | data stays with you, or crosses under a DPA | the same gate discipline: no gate, no merge |
@@ -291,7 +302,7 @@ npx skills add calionauta/turvez --skill turvez -g
 
 # 2. Create a client in the ops repo (never in the public template)
 ./scripts/new-ops-repo.sh ../turvez-ops
-TURVEZ_OPS_DIR=../turvez-ops ./scripts/new-client.sh acme              # Windmill
+TURVEZ_OPS_DIR=../turvez-ops ./scripts/new-client.sh acme              # executor (default)
 TURVEZ_OPS_DIR=../turvez-ops ./scripts/new-client.sh acme --engine=dagnats
 
 # 3a. Windmill path (default) — gates run from the template, against the ops repo
@@ -333,12 +344,13 @@ Console: `http://127.0.0.1:${DAGNATS_HTTP_PORT:-8080}/console/` (basic auth,
 
 | Example | Engine | Flow |
 |---|---|---|
+| `new-client.sh` executor scaffold | executor (default) | one app: `index.ts` + `package.json` + tools + migrations + a skill |
 | `new-client.sh` Windmill scaffold | Windmill | `example-flow` with a Go node (`func main() (interface{}, error)`) |
 | `hubspot-lead-to-slack` | dagnats | webhook → Nango proxy → transform → Slack |
 | `invoice-paid-route` | dagnats | fetch → transform → `skip_if` VIP/standard split |
 | `nightly-sync` | dagnats | embedded cron, static first step |
 | `approval-refund` | dagnats | native `approval` gate (48h) → refund POST → receipt |
-| `personal.ping` | dagnats | no-op smoke for your namespace |
+| `personal` ping app | executor | no-op smoke for your namespace (default engine) |
 
 Human approval from Slack/email: point the button at the ops shim
 (`internal/opshttp`, `OPS_HTTP_ADDR=127.0.0.1:8090`):

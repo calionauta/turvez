@@ -1,11 +1,13 @@
 # Your own namespace: same pipeline as a client, you are the approver.
-# Start here on dagnats (ping.json is the smoke recipe); move to `${engine}`
-# when you need UI or replay.
+# On the default engine (one ping app = the "is the host wired up?" check).
 client: personal
-engine: dagnats
+engine: executor
 runtime: shared
 target:
-  nats_url: nats://127.0.0.1:4222
-  api_url: http://127.0.0.1:8080
+  # executor (shared) — the default engine's own container
+  base_url: http://127.0.0.1:4400
 data_class: normal
 owner: operator@example.com
+
+deployment:
+  executor: self_hosted

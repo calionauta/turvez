@@ -113,6 +113,15 @@ def definitions_for(cdir, engine):
                       if p.is_dir() and (p / "flow.yaml").is_file())
     if engine == "dagu":
         return sorted((cdir / "automation" / "dagu").glob("*.yaml"))
+    if engine == "executor":
+        ex = cdir / "automation" / "executor" / "apps"
+        if not ex.is_dir():
+            return []
+        # One app = one directory = one deploy. The entry point is index.ts, not
+        # app.ts (executor 2.0.0-beta.80); a directory without it is shared code,
+        # not an app, so it is not carried.
+        return sorted(p for p in ex.iterdir()
+                      if p.is_dir() and (p / "index.ts").is_file())
     if engine == "retrieval":
         return sorted((cdir / "automation" / "retrieval").glob("*.go"))
     return []
@@ -123,6 +132,8 @@ def workflow_name(path, engine, client):
         return "f/%s/%s" % (client, path.name)
     if engine == "dagu":
         return path.stem
+    if engine == "executor":
+        return path.name
     try:
         return json.loads(path.read_text()).get("name", "")
     except Exception:
@@ -170,6 +181,24 @@ def new_server_commands(client, engine, defs, root):
         lines += [
             "# run scheduler and UI pointing at this client's DAG directory",
             'dagu start-all --dags "%s" &' % dags_dir,
+        ]
+    elif engine == "executor":
+        lines += [
+            "# One container, embedded database: no Postgres, no queue, no broker.",
+            "# Move the volume too, or the accounts and app storage stay behind.",
+            "docker run -d --name executor -p 127.0.0.1:4400:4400 \\",
+            "  -v /app/data:/app/data ghcr.io/usefulsoftwareco/executor-selfhost:<pin>",
+        ]
+        for path in defs:
+            try:
+                rel = path.relative_to(root)
+            except ValueError:
+                rel = path
+            lines.append('executor apps deploy --app <id> --files "%s"' % rel)
+        lines += [
+            "# accounts (provider credentials) are reconnected in the dashboard on the",
+            "# new host - they are state in the app, not a file in git (docs/client-saas-auth.md).",
+            "# one MCP endpoint per host: repoint every agent's client config at it.",
         ]
     elif engine == "windmill":
         lines += [

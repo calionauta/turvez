@@ -3,6 +3,20 @@
 What the runtime already stores, and what a recipe must do so the answer is not
 "nowhere". Read this before adding an LLM step or a tool call.
 
+## Per engine
+
+The rules below are engine-agnostic (one model path, redact before persisting,
+retention agreed not defaulted). Where each engine *puts* the record differs, and
+the difference matters when a client asks for an audit trail:
+
+| Concern | dagnats | Executor (default) |
+|---|---|---|
+| Step output + run status | KV `workflow_runs`, no TTL | app SQLite via `migrations/`; a run keeps its app version and account ids |
+| Tool calls | a step's output | **Activity** page, 30d engine-managed (not configurable; export if longer is needed) |
+| Traces | `dagnats sidecar` → Parquet | bundled OTLP collector, 7d/≤1 GiB, or export OTLP to ours |
+| Per-step replay | none | none (Windmill has it — that is its signal) |
+| Run history purge | a deployment task | a deployment task, unless `migrations/` gives the app its own table |
+
 ## What is stored, where
 
 | Data | Store | Retention |

@@ -1,5 +1,5 @@
 # AGENTS.md — consultancy automation runtime (client spine; engine chosen
-# per client: Windmill default, dagnats exception, Dagu level 2)
+# per client: Executor default, dagnats/windmill exceptions, Dagu level 2)
 
 ## Repo type (Q0 — check before anything else)
 
@@ -14,14 +14,28 @@
 
 - The repo is the **spine**; the engine is per client, in
   `clients/<client>/client.yaml` (`docs/client-spine.md`).
-- `engine: windmill` — **the default** (`engines.json`), scaffolded by
-  `scripts/new-client.sh`. One instance, workspace per client, UI/forms,
-  step-level replay, code steps. Source in `clients/<client>/automation/windmill/`;
-  gate `./scripts/check-windmill.sh`.
+- `engine: executor` — **the default** (`engines.json`), scaffolded by
+  `scripts/new-client.sh` with a working example app. A TypeScript app holding
+  its own accounts, durable workflows (`step.do` + retries), cron, webhooks,
+  per-tool approvals and its own SQLite; one MCP endpoint per host; self-host is
+  one container with an embedded DB. Source in
+  `clients/<client>/automation/executor/apps/<app>/`: `index.ts` is the entry
+  point, `package.json` is required (declares the `apps` framework), one app =
+  one deploy = one rollback. Gates `./scripts/check-executor.sh` +
+  `./scripts/test-check-executor.sh` (proves the gate's checks fire). `domain/`
+  must not import `apps` — that is the portable layer. Detail:
+  `skills/turvez/references/executor.md`.
+- `engine: windmill` — **exception**, chosen when someone other than us operates
+  a form/dashboard or step-level replay is required. One instance, workspace per
+  client, UI/forms, step-level replay, code steps. Source in
+  `clients/<client>/automation/windmill/`; gate `./scripts/check-windmill.sh`.
 - `engine: dagnats` — the exception path: Go worker + 12 typed handlers, one
-  binary, `go test` gate. Chosen with `--engine=dagnats` when the contract needs
-  typed contracts, native approvals, no arbitrary code, or AGPL/Postgres is a
-  problem. Source in `clients/<client>/automation/dagnats/*.json`.
+  binary, `go test` gate. Chosen with `--engine=dagnats` when the contract
+  **forbids code an agent wrote from running at runtime**, or requires a closed
+  typed task set proven before a run. The old criteria — AGPL, "avoid Postgres",
+  "one binary instead of two" — no longer decide: the default is MIT, one
+  container, embedded database. Source in
+  `clients/<client>/automation/dagnats/*.json`.
 - `engine: dagu` — **level 2 only** (script-shaped recurrent jobs), declared in
   `engines.json` so `client.yaml`, the scaffold and `validate.sh` agree. It is
   not a product surface: never move an LLM/approval job there, and never run it
@@ -30,6 +44,12 @@
 - Default comes from `engines.json` (one place). The manifest always wins: an
   explicit `engine:` in `client.yaml` is honored. Criteria:
   `docs/client-spine.md#choosing-the-engine`.
+- **Credential is a layer, not an engine** (`engines.json` → `credential_layers`).
+  The default engine holds its own accounts, so a fresh client gets **no broker**.
+  A broker (Nango) is added only when the credential must live outside the
+  runtime: several agents on one connection, a policy ceiling enforced outside
+  it, or `data_class: sensitive`. A second broker is a decision, never scaffold
+  inheritance.
 - `runtime: shared|dedicated` + `target.host` are read by
   `./scripts/verify-isolation.sh` and the contract test — keep them honest.
 - **Genkit is a capability, not an engine.** An interactive, human-watched
@@ -62,17 +82,26 @@
 - `clients/<client>/metrics.yaml` — service KPIs for the cycle report (not step evals).
 - `env/<client>.env.example` — secret names (commit); `env/<client>.env` — values (never).
 - `secrets/<client>/*.env.age` — ciphertext OK in git **in ops repos only**. `docs/` — expanded refs.
-- Template keeps only `_template/ example-client/ ops/ personal/` (see `docs/ops-repo.md`).
+- Template keeps only `_template/ executor-example/ example-client/ ops/ personal/`
+  (see `docs/ops-repo.md`). `executor-example/` is the default-engine
+  fixture, `example-client/` the exception-path one.
 
 ## Rules
 
-- Automation code = workflow JSON. New Go handler = last resort: only if
-  unexpressible via recipe + generic tasks; needs typed I/O, env secrets,
-  timeouts, table tests, human review. Never arbitrary script exec from JSON.
+- Automation code = the engine's own shape: an Executor app (TypeScript) by
+  default, workflow JSON for dagnats, `flow.yaml` for Windmill. New Go handler =
+  last resort: only if unexpressible via recipe + generic tasks; needs typed I/O,
+  env secrets, timeouts, table tests, human review. Never arbitrary script exec
+  from JSON.
 - Secrets by NAME in JSON (`"auth_secret": "ACME_X"`); values only in env/age.
-- Script nodes are **Go** in both engines. TypeScript/Python only for a Windmill
-  WAC orchestrator that dispatches to Go scripts (`taskScript`/`taskFlow`) —
-  `docs/language-policy.md`, gate `./scripts/lint-scripts.sh`.
+  Provider credentials are never a value here at all: they are connected once in
+  the engine's own account store (Executor dashboard) or in a broker.
+- Script nodes are **Go** in Windmill and dagnats. An Executor app is
+  TypeScript because the engine runs TypeScript; business rules go in `domain/`,
+  which must not import `apps`. TypeScript/Python also for a Windmill WAC
+  orchestrator that dispatches to Go scripts (`taskScript`/`taskFlow`) —
+  `docs/language-policy.md`, gates `./scripts/lint-scripts.sh` +
+  `./scripts/check-executor.sh`.
 - Deployment is per layer: `deployment.windmill` and `deployment.nango` record
   whether each layer runs `cloud` or `self_hosted`, separately; `new-client.sh`
   asks for each one and the manifest test refuses silence.
@@ -110,9 +139,12 @@
 ## Commands
 
 ```bash
-# every checkout, both engines
-make validate            # every engine with source (dagnats + windmill)
+# every checkout, every engine
+make validate            # every engine with source (executor + dagnats + windmill + dagu)
                          # + the decision-tree contract (scripts/test-decisions.sh)
+./scripts/check-executor.sh   # default-engine gate: entry point, package.json,
+                              #   domain/ purity, migrations
+./scripts/test-check-executor.sh  # red-proof: one planted defect per check
 go test ./...            # structure, tenancy, jq expressions, secrets guard
 ./scripts/check-windmill.sh   # windmill lint gate (no worker needed)
 ./scripts/test-decisions.sh   # tree ↔ artifacts: branches, engines, libs, doc links

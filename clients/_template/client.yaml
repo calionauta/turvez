@@ -1,24 +1,36 @@
 client: TODO-CLIENT
-# Windmill is the default (`engines.json`): a new client starts on the mature,
-# centralised system. Switch to dagnats only when the criteria say so —
-# docs/client-spine.md#choosing-the-engine.
-# windmill = default: UI/forms, step-level replay, non-trivial code steps.
-# dagnats  = exception: typed contracts, native approvals, one binary, go test gate.
-# dagu     = level 2 only: script-shaped recurrent jobs (docs/script-execution.md).
-engine: windmill      # windmill | dagnats | dagu
+# Default: executor (`engines.json` → "default": "executor"). It holds accounts
+# itself, so a new client needs no broker, no Postgres, no second runtime: one
+# container with an embedded database. Switch only when a criterion below holds
+# — docs/client-spine.md#choosing-the-engine says which signal picks which.
+# executor = default: tools + durable workflows + cron + webhooks + approvals,
+#            accounts connected once inside the app.
+# dagnats  = exception: the contract forbids agent-written code at runtime, or
+#            requires a closed set of typed tasks proven by `go test`.
+# windmill = exception: the client needs a form/dashboard someone else operates.
+# dagu     = level 2 only: script-shaped recurrent host jobs (backup, rsync, ssh).
+engine: executor       # executor | dagnats | windmill | dagu
 # runtime/target are read by `./scripts/verify-isolation.sh` and the contract
 # test: `shared` runs on the main stack, `dedicated` needs target.host.
-runtime: shared       # shared | dedicated
+runtime: shared        # shared | dedicated
+# Why this engine, in one line, when it is NOT the default. A dagnats client must
+# name the contract clause (docs/client-spine.md#choosing-the-engine); "we
+# preferred Go" is a bug against that document, not a reason. Silence means the
+# default, which needs no justification.
+# engine_reason: "procurement clause: no agent-authored code may execute in production"
+
 target:
-  # windmill (shared or dedicated) — fill these when engine: windmill
-  base_url: https://app.windmill.dev
-  workspace: TODO-CLIENT
+  # executor (shared or dedicated) — fill this when engine: executor
+  base_url: http://127.0.0.1:4400
   # dagnats (shared or dedicated)
   # nats_url: nats://127.0.0.1:4222
   # api_url: http://127.0.0.1:8080
+  # windmill (shared or dedicated)
+  # base_url: https://app.windmill.dev
+  # workspace: TODO-CLIENT
   # dedicated server
   # host: TODO-CLIENT.internal
-data_class: normal    # normal | sensitive
+data_class: normal     # normal | sensitive
 owner: TODO-OWNER
 
 # Discovery (skills/turvez/references/discovery.md). `single` is the default and
@@ -31,17 +43,20 @@ owner: TODO-OWNER
 discovery: single     # single | multi
 
 # Per-layer hosting (docs/cloud-remotes.md). The operator answers each layer
-# separately — engine and broker can live in different places. Required for the
-# layer the client actually uses: cloud | self_hosted.
-# Written by ./scripts/new-client.sh --windmill=... --nango=...
+# separately. Only the layers this client actually uses are recorded: the
+# default engine keeps its own accounts, so a fresh client declares nothing here
+# and needs no broker at all.
+# Written by ./scripts/new-client.sh --executor=... --windmill=... --nango=...
 deployment:
+  # executor: self_hosted
   # windmill: cloud
   # nango: cloud
 
-# Access plane (docs/access-plane.md): the client's own agents calling
-# authenticated tools through a broker. Off by default — turning it on is a
-# decision, recorded here, and it is the only block that decides who holds the
-# credential.
+# Access plane (docs/access-plane.md): credentials in a broker SEPARATE from
+# execution, so the client's own agents call authenticated tools through it.
+# Off by default, and off is the whole point of the engine default: the app
+# holds its own accounts. Turning this on is a decision about who holds the
+# credential, recorded here, and a broker is never required to run a client.
 access:
   enabled: false          # true | false
   # plane: client           # client | cloud | shared — required when enabled.

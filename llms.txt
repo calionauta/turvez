@@ -73,8 +73,8 @@ Which reference fires is decided by the question, not by the installer:
 - Alerts: docs/alerting.md (on_failure, DLQ watchdog, external probe)
 - Tenancy/extract: docs/tenancy-evolution.md, docs/isolating-a-client.md
 - Fresh checkout / install: scripts/setup.sh (check-only; --init scaffolds env), README Quickstart
-- Validate a checkout: `make validate` (every engine with source: dagnats
-  recipes + windmill lint, each skipped when absent; plus
+- Validate a checkout: `make validate` (every engine with source: executor app
+  structure + dagnats recipes + windmill lint, each skipped when absent; plus
   `scripts/test-decisions.sh` — every tree branch's artifact and gate exists)
   + `go test ./clients/` (structure, manifest/engine agreement, tenancy, jq
   expressions, secrets guard)
@@ -99,9 +99,14 @@ Which reference fires is decided by the question, not by the installer:
 - Migrating a client to Windmill: docs/migrate-to-windmill.md (mapping table)
   + `scripts/convert-to-windmill.py` (emits a skeleton with TODOs, never a port)
 - Engine choice is per client (docs/client-spine.md#choosing-the-engine);
-  **Windmill is the default** (`engines.json`), dagnats is the exception path:
-  skills/turvez/references/windmill.md + docs/script-execution.md
-  + `./scripts/check-windmill.sh` (lint gate, no worker)
+  **Executor is the default** (`engines.json`) — skills/turvez/references/executor.md
+  + `./scripts/check-executor.sh` (structural gate, no server). Exceptions:
+  dagnats (contract forbids agent-written code at runtime), Windmill (someone else
+  operates a form/dashboard) — skills/turvez/references/windmill.md
+  + docs/script-execution.md + `./scripts/check-windmill.sh`.
+- Credentials are a layer, not an engine: the default app holds its own accounts;
+  a broker (docs/nango.md, docs/access-plane.md) is added only when the credential
+  must live outside the runtime.
 - **Genkit is a capability, not an engine** (`docs/genkit.md`): a
   human-watched agent loop runs as a Genkit flow in a Go service, goai stays
   the only model path, tools go through Nango, and anything durable is a run

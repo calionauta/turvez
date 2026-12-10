@@ -1,19 +1,21 @@
 ---
 name: turvez
-description: Decide where an automation belongs (turvez recipe vs sandbox one-off vs Dagu vs Windmill), then build it with fieldbook, validate, tests, and approval-gated register. Use when the user asks to automate anything — personal or client.
+description: Decide where an automation belongs (turvez recipe vs sandbox one-off vs Dagu vs Windmill vs Executor), then build it with fieldbook, validate, tests, and approval-gated register. Use when the user asks to automate anything — personal or client.
 ---
 
 # turvez
 
 Repo: consultancy automation runtime. One **client spine** (repo layout,
-fieldbook, recipes, evals) and **three declared engines, chosen per client**
-(Windmill default, dagnats exception, Dagu level 2 only)
-(`docs/client-spine.md#choosing-the-engine`): **Windmill is the default** —
-chosen for FDE work so a client lands on the mature, centralised system from
-day one (UI/forms, step-level replay, code steps in Go). **dagnats**
-is the exception path (Go worker + 12 typed handlers, one binary, `go test`
-gate), chosen when the contract needs typed contracts, native approvals, no
-arbitrary code, or AGPL/Postgres is a problem.
+fieldbook, recipes, evals) and **four declared engines, chosen per client**
+(`docs/client-spine.md#choosing-the-engine`), plus a credential layer that is
+not an engine. **Executor is the default**: a client lands on one container
+with an embedded database, holding its own accounts — nothing else to install
+or operate. **dagnats** is the exception for a contract that forbids
+agent-written code at runtime (Go worker + 12 typed handlers, `go test` gate).
+**Windmill** is the exception for a form/dashboard someone else operates, or
+where step replay is required. **Dagu** is level 2 only: recurrent shell jobs.
+**Nango is a layer, not an engine** — added only when the credential must live
+outside the execution runtime.
 You direct, then build. Read `AGENTS.md` first (normative), route via `llms.txt`.
 Flows as diagrams: `docs/workflows.md`. First run and traps: `docs/first-run.md`.
 
@@ -34,9 +36,22 @@ Read `clients/<client>/client.yaml` when the client exists.
 
 | `engine` | Path |
 |---|---|
-| `windmill` (default) | `references/windmill.md` — flows under `automation/windmill/`, gates `./scripts/check-windmill.sh` + `./scripts/lint-scripts.sh` |
+| `executor` (default) | `references/executor.md` — apps under `automation/executor/apps/<app>/`, gate `./scripts/check-executor.sh` |
 | `dagnats` (exception) | the build loop below — recipes under `automation/dagnats/` |
+| `windmill` (exception) | `references/windmill.md` — flows under `automation/windmill/`, gates `./scripts/check-windmill.sh` + `./scripts/lint-scripts.sh` |
 | `dagu` | level 2 only, `docs/script-execution.md` |
+
+What moves a client off the default is a fact about the client, not a taste:
+
+| Signal | Engine |
+|---|---|
+| the contract forbids code an agent wrote from running at runtime, or requires a closed typed task set proven before a run | `dagnats` |
+| someone other than us operates a form/dashboard, or step-level replay is a stated requirement | `windmill` |
+| recurrent shell/SSH/rsync/backup on the host, no LLM, no approval, no UI | `dagu` |
+| the credential must live outside the runtime (several agents on one connection, a policy ceiling outside it, `data_class: sensitive`) | add a broker (`nango`) — a **layer** on whichever engine, never a reason to switch engine |
+
+AGPL, "avoid Postgres" and "one binary instead of two" stopped being criteria:
+the default is MIT, one container, embedded database.
 
 **Genkit is not an engine.** One engine per client stays. An interactive,
 human-watched agent loop (review/rewrite, triage with read-only tools,
@@ -54,10 +69,17 @@ Build loop when Q1.5 says "a human is watching":
 gofmt -l ./cmd/<client>-agent && go build ./... && go test ./...
 ```
 
-### Language: Go for the nodes (no exceptions)
+### Language: Go for service and node code, TypeScript for an Executor app
 
-`docs/language-policy.md` is normative. Both engines: **script nodes are Go**.
+`docs/language-policy.md` is normative. The default engine runs TypeScript
+because an app **is** a TypeScript program — that is the engine, not a language
+choice. Everything else stays Go:
 
+- Executor app → TypeScript in `automation/executor/apps/<app>/`. `domain/` must
+  not import `apps`, so the portable part is engine-free and testable without a
+  server (`scripts/check-executor.sh` enforces it). A capability that needs Go
+  (goai, a typed service, the worker) is a **service** the app calls as a tool —
+  never a second engine, the same pattern `docs/genkit.md` already uses.
 - Windmill step → `language: go`, `func main(...) (interface{}, error)`. The
   signature is the contract: the compiler checks it, and Windmill derives the
   input schema and generated UI from it.
@@ -73,14 +95,16 @@ gofmt -l ./cmd/<client>-agent && go build ./... && go test ./...
   `input_transforms`, and rejects a non-Go file that is not a WAC orchestrator.
 
 
-No `client.yaml` yet → **Windmill, unless you confirm dagnats with the operator
-first.** Windmill is the default; dagnats is the exception and needs an explicit
-go-ahead, not a silent judgement call:
+No `client.yaml` yet → **Executor**, and that needs no confirmation: it is the
+default and the light one. Any other engine needs an explicit go-ahead, not a
+silent judgement call:
 
-1. State the criterion that applies (`typed contracts` | `no arbitrary code` |
-   `one binary` | `AGPL/EE constraint` | `client too small for Postgres`).
-2. Say what it costs and what Windmill would do instead.
-3. Ask the operator to confirm — then scaffold with `--engine=dagnats` and record
+1. State the criterion that applies — `contract forbids agent-written code at
+   runtime` / `typed tasks proven before a run` → `dagnats`; `someone else
+   operates a form or dashboard` / `step replay required` → `windmill`;
+   `recurrent shell job` → `dagu`.
+2. Say what it costs and what Executor would do instead.
+3. Ask the operator to confirm — then scaffold with `--engine=<name>` and record
    the reason in `client.yaml`.
 
 Do not scaffold dagnats on your own initiative, even when the criteria look

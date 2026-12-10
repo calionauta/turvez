@@ -1,24 +1,51 @@
 {
-  "comment": "Single source of truth for the engines this repo can run a client on. Read by clients/recipes_test.go (manifest validation), scripts/new-client.sh (scaffold), scripts/validate.sh (which gate to run) and scripts/verify-isolation.sh. Add an engine here first; the code picks it up. `default` names the scaffold default — changing it is a policy decision, not a code change (docs/client-spine.md#choosing-the-engine).",
-  "default": "windmill",
+  "comment": "Single source of truth for how a client's automation runs. Read by clients/recipes_test.go (manifest validation), scripts/new-client.sh (scaffold), scripts/validate.sh (which gate to run) and scripts/test-decisions.sh. Add an engine here first; the code picks it up. `default` names the scaffold default — changing it is a policy decision, not a code change (docs/client-spine.md#choosing-the-engine).",
+  "default": "executor",
   "engines": {
-    "windmill": {
-      "source_dir": "automation/windmill",
-      "validate": "scripts/check-windmill.sh",
-      "needs_cli": "wmill",
-      "summary": "Default. UI/forms, step-level replay, code steps in Go (TS/Python only for a WAC orchestrator, docs/language-policy.md). Costs Postgres, AGPL self-host, EE for SSO/audit."
+    "executor": {
+      "layer": "execution",
+      "source_dir": "automation/executor",
+      "validate": "scripts/check-executor.sh",
+      "needs_cli": "executor",
+      "when": "The default, and the answer for most clients: the contract fits a tool + a durable workflow + a cron + a webhook + an approval, and a credential connected once that the agent never sees.",
+      "not_when": "The work needs shell/SSH/the host filesystem (a script-shaped recurrent job, → dagu), or the contract forbids code the agent wrote from running at runtime (→ dagnats), or the client needs a form/dashboard someone other than us operates (→ windmill).",
+      "summary": "Default. Each app is TypeScript declaring tools, workflows, schedules and webhooks; `step.do` retries, `sleep`, per-app SQLite, approvals (always/never/risky), accounts (OAuth or key connected once, attached inside the app), one MCP endpoint where the agent sees only `skills` + `execute`. MIT, self-host is one container with embedded PGlite — no Postgres, no AGPL, no separate broker, no EE."
     },
     "dagnats": {
+      "layer": "execution",
       "source_dir": "automation/dagnats",
       "validate": "make validate (dagnats CLI)",
       "needs_cli": "dagnats",
-      "summary": "Typed contracts, native approvals, one binary, go test gate. The exception path: --engine=dagnats."
+      "when": "The contract forbids executing agent-written code at runtime, or requires an auditable domain of pre-registered typed tasks that a `go test` gate proves before any run. Banking, insurance, government, any procurement clause that reads like that.",
+      "not_when": "Nothing else qualifies any more. AGPL, Postgres, licensing and \"one binary\" used to be dagnats criteria and no longer are: the default is MIT and ships as one container with an embedded database. \"There is an approval gate\" was never a criterion — every engine has one.",
+      "summary": "Exception path, opt-in with --engine=dagnats. A Go worker with 12 pre-registered typed handlers, JSON recipes, embedded NATS JetStream, `go test` gate. The only engine that can promise no code the agent wrote ever runs, because the recipe vocabulary is closed and fixed in advance."
+    },
+    "windmill": {
+      "layer": "execution",
+      "source_dir": "automation/windmill",
+      "validate": "scripts/check-windmill.sh",
+      "needs_cli": "wmill",
+      "when": "The client needs generated UI/forms/apps that someone other than us operates, or step-level replay of a data pipeline is a stated requirement.",
+      "not_when": "The operator accepts the app's own dashboard — the default covers that. Never pick it for \"code steps in Go\": Go is a language choice, not an engine reason.",
+      "summary": "Exceptional, not legacy. One instance, one workspace per client, flows under automation/windmill/ with Go script nodes. Costs Postgres, AGPL self-host and EE for SSO/audit/PR-gating — which is why it stopped being the default once the default became MIT and free."
     },
     "dagu": {
+      "layer": "auxiliary",
       "source_dir": "automation/dagu",
       "validate": "dagu validate (see docs/script-execution.md)",
       "needs_cli": "dagu",
-      "summary": "Level 2 only: script-shaped recurrent jobs, step retry. Not a product surface."
+      "when": "Script-shaped and recurrent: backup, rsync, SSH, docker prune, log rotation — work that touches the host and has no LLM, no approval and no UI.",
+      "not_when": "Anything with an LLM step, a human approval or a UI. It is not a product surface and never runs beside another engine.",
+      "summary": "Level 2 only. YAML DAGs over commands the client already has. Declared so client.yaml, the scaffold and validate.sh agree instead of falling through to \"no automation source\"."
+    }
+  },
+  "credential_layers": {
+    "comment": "Layers that hold credentials. NEVER a value for `engine:` — a client whose credentials live here still runs on an execution engine above. The default is deliberately absent from this list: it holds accounts itself, which is why a new client needs no broker at all.",
+    "nango": {
+      "kind": "credential",
+      "when": "The client already runs Nango, or credentials must live in a broker separate from execution: several agents sharing one connection, a policy ceiling enforced outside the runtime, or data_class: sensitive requiring the credential on the client's own infrastructure.",
+      "not_when": "The app is the only consumer of the credential. That is today's default: the account lives in the executor and a second broker duplicates the surface for no gain.",
+      "surface": "MCP via the broker; declared in client.yaml under access: + catalog/policy.yaml, backed by clients/<client>/nango/connections.json"
     }
   }
 }

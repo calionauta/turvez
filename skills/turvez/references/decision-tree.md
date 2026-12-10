@@ -5,12 +5,17 @@ clients — refuse, point to turvez-ops via docs/ops-repo.md). `TURVEZ_PIN`
 only = ops repo (private, any client OK).
 
 Q0.5: which engine is this client on? Read `clients/<client>/client.yaml`.
-`engine: windmill` → `references/windmill.md`. `engine: dagnats` → the levels
-below. The **default is Windmill** (`engines.json`), but the manifest always
-wins: an explicit `engine: dagnats` is honored. dagnats is chosen when the
-contract needs typed contracts, native approvals, no arbitrary code, or when
-AGPL/Postgres is a problem — see `docs/client-spine.md#choosing-the-engine`. If
-the client has no manifest, run that decision first and write the answer down.
+`engine: executor` (the default) → `automation/executor/apps/<app>/`, see
+`references/executor.md`. `engine: windmill` → `references/windmill.md`.
+`engine: dagnats` → the levels below. `engine: dagu` → level 2 only.
+The **default is `executor`** (`engines.json`), but the manifest always wins. What
+moves a client off the default, per `docs/client-spine.md#choosing-the-engine`:
+the contract forbids agent-written code at runtime → `dagnats`; someone else
+operates a form/dashboard, or step replay is a requirement → `windmill`; the work
+is a recurrent shell job → `dagu`. **Credential is a separate layer**: a broker
+(Nango) is added only when the credential must live outside the runtime, never
+because an engine was chosen. If the client has no manifest, run that decision
+first and write the answer down.
 
 Q0.6: is this client on the right host? `./scripts/verify-isolation.sh <client>`
 prints what `runtime:`/`target:` actually say. Ships `shared` but the client
@@ -66,12 +71,13 @@ one row. This is what makes two runs on the same repo agree.
 
 | Decision | Default | The fact that moves it |
 |---|---|---|
-| Engine | `windmill` | typed contracts, native approvals, no arbitrary code, AGPL/Postgres objection → `dagnats`; a script-shaped recurrent job → level 2 |
+| Engine | `executor` | contract forbids agent-written code at runtime / needs typed tasks proven before a run → `dagnats`; someone else operates a form or dashboard, or step replay is required → `windmill`; a script-shaped recurrent shell job → level 2 `dagu` |
+| Credential layer | none (the app holds its own accounts) | several agents on one connection, a policy ceiling outside the runtime, or `data_class: sensitive` → broker (`nango`), per `docs/access-plane.md` |
 | Deployment | profile B (managed, shared) | regulation/residency, client-owned infra, noisy neighbour, per-client upgrade window → dedicated host |
 | One-off code | level 1 sandbox, zero residue | it recurs → level 2; it needs replay/UI → level 3 |
 | Answer over data | system of record via Nango | documents that don't fit one prompt → route-then-read |
 | Model call | `llm.complete` (goai) | a human watches a loop → Genkit; nobody watching → recipe |
-| Data only on a page (no API) | `read`, then capture (`mitmproxy`/`flow`) to find the endpoint | signed/challenged → browser in a Windmill Go node; no HTTP to replay at all → not an automation (`docs/traffic-capture.md`); never a dagnats recipe (Q1.7) |
+| Data only on a page (no API) | `read`, then capture (`mitmproxy`/`flow`) to find the endpoint | signed/challenged → browser in an engine node that can run it (Executor app, Windmill Go node); no HTTP to replay at all → not an automation (`docs/traffic-capture.md`); never a dagnats recipe (Q1.7) |
 | Library | stdlib → `go.mod` → approved capability | none of those fit → propose a new dependency, confirm, then pin |
 
 ## Q0.8 — is the ask "answer questions over our data"?

@@ -92,6 +92,14 @@ doctor:
 windmill-check:
 	./scripts/check-windmill.sh
 
+# Structural gate for the default engine (no server needed).
+executor-check:
+	./scripts/check-executor.sh
+
+# Prove that gate's checks actually fire: one planted defect per check.
+executor-gate-test:
+	./scripts/test-check-executor.sh
+
 # Install local hooks: pre-commit recipe scan + commit-msg convention check.
 hooks:
 	./scripts/install-hooks.sh
@@ -116,6 +124,7 @@ lint:
 # (client.yaml, engine dir matches the manifest) are `go test ./clients/`.
 validate:
 	./scripts/validate.sh
+	./scripts/test-check-executor.sh
 	./scripts/test-decisions.sh
 	./scripts/test-readme.sh
 	./scripts/test-commit-msg.sh

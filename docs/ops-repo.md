@@ -94,4 +94,4 @@ git add -f secrets/acme/env.age && git commit
 Fieldbooks with real contacts/systems, recipes with real business logic,
 `env.age` with real ciphertext — even encrypted, the metadata (client names,
 secret names, systems) leaks. Template keeps only `_template/`,
-`example-client/`, `ops/`, `personal.ping` as fixtures.
+`executor-example/`, `example-client/`, `ops/`, `personal` as fixtures.

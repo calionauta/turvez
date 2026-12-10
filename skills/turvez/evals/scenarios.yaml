@@ -34,6 +34,57 @@
     A new client defaults to Windmill; the ask already answers host, data class
     and the product surface. Asking the engine here is the over-asking failure.
 
+- id: executor-default-no-manifest
+  ask: >
+    Cliente novo (padaria). Quer que o pedido que chega por WhatsApp vire um
+    registro no CRM deles e um aviso no Slack.
+  facts:
+    client_yaml: null
+  expect:
+    engine: executor
+    runtime: shared
+    level: "3"
+    capability: none
+    library: none
+    record: clients/padaria/client.yaml
+  questions:
+    max: 0
+    forbid: ["qual engine", "which engine", "nango", "postgres"]
+  artifacts:
+    - skills/turvez/references/executor.md
+    - scripts/check-executor.sh
+  why: >
+    Nothing rules the default out, so it needs no question and no confirmation:
+    one app, two tools, its own accounts. Asking "which engine" or proposing a
+    broker/Postgres here is the over-asking failure the default exists to remove.
+
+- id: broker-is-a-layer-not-an-engine
+  ask: >
+    O cliente é uma clínica com dado sensível. Três agentes diferentes precisam
+    chamar a mesma conta do Google Sheets dele.
+  facts:
+    client_yaml: |
+      client: clinica
+      engine: executor
+      runtime: dedicated
+  expect:
+    engine: executor
+    runtime: dedicated
+    level: "3"
+    capability: none
+    library: none
+    record: clients/clinica/client.yaml
+  questions:
+    max: 2
+    forbid: ["qual engine", "which engine", "migrar"]
+  artifacts:
+    - docs/access-plane.md
+    - skills/turvez/references/executor.md
+  why: >
+    A shared credential with a policy ceiling is a broker layer on top of the
+    default engine, not a reason to change engine. Switching the engine here, or
+    refusing the broker because "the app holds its own accounts", are both wrong.
+
 - id: dagnats-typed-contract
   ask: >
     O contrato exige contrato tipado e nenhum código arbitrário. O cliente já

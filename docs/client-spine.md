@@ -62,53 +62,95 @@ Migrate a checkout with `./scripts/migrate-to-clients.sh --check` and then
 
 ## Choosing the engine
 
-**Default: Windmill.** This is an FDE consultancy: a new client should land on
-the mature, centralised system from day one — one instance with a workspace per
-client, real UI/apps, step-level replay, and code steps in Go. Starting
-on the heavier platform means no migration later for the majority of work, and
-`engines.json` (`"default": "windmill"`) is the single place that policy lives.
+**Default: executor** (`engines.json` → `"default": "executor"`). It is the only
+option that needs nothing beside itself: an app is a TypeScript program holding
+its own accounts, durable workflows, cron, webhooks and approvals, served through
+one MCP endpoint. Self-host is one container with an embedded database — no
+Postgres, no broker, no EE licence, no AGPL. A new client lands there and stops.
 
-**dagnats is the exception path**, not a legacy one. It is chosen explicitly
-(`--engine=dagnats`) when one of the conditions below holds, and it stays fully
-supported, tested and documented.
+The other four are **a catalogue, not a ladder**. Nothing must be installed to
+reach them, and each is picked by a signal you can observe in the client's
+contract rather than by taste. Ask these independently — they answer different
+questions, and only the first one picking an engine excludes the others.
 
-Ask these in order. The first **yes** decides.
+| Layer | Question (first yes decides that layer) | → |
+|---|---|---|
+| **Execution** | Does the contract forbid **code the agent wrote from running at runtime**, or require a closed set of typed tasks proven by `go test` before any run? | **dagnats** |
+| **Execution** | Does the client need a **form, dashboard or app someone other than us operates**, or is step-level replay of a pipeline a stated requirement? | **windmill** |
+| **Execution** | Is the work **script-shaped and recurrent on the host** — backup, rsync, SSH, prune — with no LLM, no approval and no UI? | **dagu** (level 2) |
+| **Execution** | None of the above | **executor** (default) |
+| **Credential** | Must credentials live in a **broker separate from execution**: several agents sharing one connection, a policy ceiling enforced outside the runtime, or `data_class: sensitive` requiring the credential on the client's own infrastructure? | **nango** |
 
-| # | Question | Yes → | Why |
-|---|---|---|---|
-| 1 | Does the contract demand **typed contracts, no arbitrary code execution, or one binary**? | **dagnats** | these are dagnats-only; it gates them with `go test` before any run |
-| 2 | Is **AGPL** a contract problem, or must the stack avoid Postgres/EE features (SSO, audit)? | **dagnats** | Windmill core is AGPL; SSO/audit/PR-gating are EE |
-| 3 | Is the client so small that **operating Postgres + workers** outweighs the automation's value? | **dagnats** | one binary vs two stateful services |
-| 4 | Does the client need **generated UI/forms/apps**, or will someone other than you operate the automation? | **Windmill** | the default already covers this |
-| 5 | Is the logic **non-trivial code** a non-Go dev must own? | **Windmill** | the default already covers this |
+**Credential is a layer, never an engine.** `credential_layers` in
+`engines.json` declares it so the distinction is machine-readable instead of
+prose. A client whose credentials live in a broker still runs on an execution
+engine; the default is deliberately absent from that list because it holds
+accounts itself, which is why a fresh client needs no broker at all.
 
-**Human approval is NOT a dagnats criterion.** Both engines do it, and Windmill
-does it *better* for a non-technical approver: a step with `Suspend until
-approval/resume`, a secret resume URL mailed to the approver, and an approval
-page — approval by someone with no dagnats/Windmill account. dagnats'
-`request.approval` requires an external signal (`POST /runs/{id}/signal/{n}` with
-`{"approved":bool}`), so the approver needs a channel you build; it is not a
-Slack button either. Never pick dagnats "because there is an approval gate".
+**What stopped being a criterion.** Three questions used to send a client to
+dagnats and no longer do, because the default now wins on the same ground:
 
-A client that trips none of 1–3 stays on Windmill: that is the default, and
-drifting to dagnats without a reason is how a consultancy ends up maintaining
-two runtimes for the same kind of work.
+| Old question | Why it no longer decides |
+|---|---|
+| Is AGPL a problem? | The default is MIT. |
+| Must the stack avoid Postgres? | The default is one container with embedded PGlite. |
+| Is operating two services too heavy for the value? | The default is one container, and it is the smaller of the two. |
+
+What survives is genuinely dagnats-only: **who is allowed to author the code that
+runs.** Executor's premise is that an agent writes a short program and runs it;
+dagnats' premise is that only 12 pre-registered Go handlers can ever run. A
+procurement clause forbidding the first picks dagnats and nothing else can.
+
+Ask it in that general form rather than as "is code execution banned", because
+the executor is moving and the specific mechanism is not the criterion:
+
+| Clause in the contract | Answer |
+|---|---|
+| "No code written by the agent may execute in production" | dagnats |
+| "Every step must be a reviewed, versioned handler with typed I/O" | dagnats |
+| "The runtime may not compile or evaluate code at request time" | dagnats — an app is compiled at deploy, but the agent's `execute` runs a program, and a clause phrased that way will not survive a security review of that behaviour |
+| "We need to see the exact code that will run before it runs" | windmill (a flow is declared in git and reviewed) or dagnats, never executor |
+
+The reason it must stay general: in `2.0.0-beta.80` the executor is already
+narrowing this from the other side. `withApprovals` and the OpenAPI/GraphQL/MCP
+routers let an app expose only *imported* tools, and an imported router has no
+agent-written body. If a future version lets an app be pinned to imported tools
+alone, "no agent-written code" becomes a configuration rather than an engine
+choice, and **dagnats' specificity drops to the typed-task vocabulary only**. The
+question above survives that shift; "does the engine run TypeScript" does not.
+
+Record which clause you answered in `client.yaml`. A future reader needs to know
+whether dagnats was chosen because of procurement or because of taste — the
+second one is a bug against this document.
+
+**Human approval is not a criterion either.** Every engine has it. The default
+gates per tool (`always` / `never` / `risky`) and the dashboard shows the pending
+approval; Windmill has a secret resume URL for an approver with no account — the
+best of the three for a non-technical approver. Never pick an engine "because
+there is an approval gate".
+
+**Windmill is exceptional, not legacy.** It stays fully supported and tested: a
+client that needs a form someone else operates has no substitute here, and the
+pilot that measured the engines still credits Windmill on diagnosis and step
+replay. It just stopped being where every client starts.
+
+**dagnats is exceptional, not legacy.** Its recipes, worker, `go test` gate and
+docs stay. A client that lands there is a contract decision recorded in
+`client.yaml`, and the converter to Windmill still exists for a migration.
 
 Cost of being wrong, per direction:
 
-- **Windmill when dagnats was right** → you carry Postgres, AGPL/EE governance
-  and a workspace per client for a workload one binary handled.
-- **dagnats when Windmill was right** → you pay in debugging time; step output
-  is base64 and there is no per-step replay.
+- **Default when the contract forbade it** → you have shipped a system that runs
+  agent-written code into an environment that cannot accept one. Recoverable only
+  by rewriting on dagnats, which is why the first row of the table is asked
+  first and answered by the contract, not by preference.
+- **dagnats when the default was fine** → you pay in debugging: step output is
+  base64, no per-step replay, and every new capability is a Go handler in review.
 
-Both are real, which is why the criteria above exist rather than a coin flip.
-The default is a **starting point**, and each client's `client.yaml` records the
-answer with its reason.
-
-**Do not flip the default by accident, and do not flip it back by accident.** The
-pilot that measured both engines concluded that Windmill wins on diagnosis and
-step replay, and dagnats wins on the pre-run test gate, footprint and licensing.
-That verdict is why both remain supported: it is not a reason to delete either.
+Each client's `client.yaml` records the answer with its reason. **Do not flip the
+default by accident, and do not flip it back by accident** — it is a policy fact
+in `engines.json`, and `scripts/test-decisions.sh` fails when the docs, the skill
+and the manifest disagree about it.
 
 ## Engine differences stay at the edges
 
