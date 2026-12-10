@@ -1,9 +1,16 @@
 # Architecture
 
-Turvez is a **spine** plus **three declared engines** — Windmill (default),
-dagnats (exception) and Dagu (level 2 only) — plus **layers**. The spine owns the
-contract and the source of truth; the engine runs the work; the layers add
-credentials, models and retrieval without becoming a second orchestrator.
+Status: accepted (2026-11-14), revised (2026-12-10): the default engine moved
+from Windmill to Executor and the credential broker stopped being implied by the
+scaffold. The earlier decision is **superseded by** "Executor by default" under
+Decisions, not rewritten — a reversal stays visible instead of disappearing into
+the current text.
+
+Turvez is a **spine** plus **four declared engines** — Executor (default),
+dagnats and Windmill (exceptions) and Dagu (level 2 only) — plus **layers**. The
+spine owns the contract and the source of truth; the engine runs the work; the
+layers add credentials, models and retrieval without becoming a second
+orchestrator.
 
 ```
                     ┌──────────────────────────────────────────────┐
@@ -37,9 +44,8 @@ credentials, models and retrieval without becoming a second orchestrator.
    external SaaS              provider / gateway            client documents
 ```
 
-Dagu (the third declared engine, level 2) shares no runtime with these two: a
-separate GPLv3 binary over YAML DAGs, never a second orchestrator beside a
-client's Windmill or dagnats source.
+Dagu (level 2) shares no runtime with the others: a separate GPLv3 binary over
+YAML DAGs, never a second orchestrator beside a client's own engine source.
 
 Deployment is orthogonal: profiles A (embedded), B (managed, the SMB default)
 and C (multi-tenant), and `runtime: shared|dedicated` per client
@@ -53,25 +59,43 @@ never change the repo shape.
   `clients/recipes_test.go` enforces the manifest, one-engine rule, tenancy,
   fieldbooks, jq expressions and the secrets guard. `scripts/validate.sh` runs
   every engine gate that has source in the checkout.
-- **Windmill — default engine** (`engines.json` → `"default": "windmill"`).
-  One instance with a workspace per client. The graph is `flow.yaml`; the work
-  is **Go script nodes** (`func main(...) (interface{}, error)`), so the
-  compiler checks the contract and Windmill derives the input schema/UI.
-  TypeScript/Python is legal only for a dispatch-only WAC orchestrator
-  (`docs/language-policy.md`). Costs Postgres + workers; AGPL core, EE for
-  SSO/audit/PR gates. Deploy one flow at a time — never `wmill sync push`.
+- **Executor — default engine** (`engines.json` → `"default": "executor"`).
+  One container with an embedded database, no Postgres and no broker: an app is
+  a **TypeScript program** that holds its own accounts, and the runtime attaches
+  the credential at call time so the agent never sees it. Surfaces per app:
+  tools (query/mutation), durable workflows (`step.do` with its own retries and
+  checkpoints), `appCron`/`userCron` schedules, webhooks, per-tool approvals,
+  and its own SQLite through `migrations/*.sql`. One MCP endpoint per host. The
+  entry point is `index.ts`; business rules live in `domain/`, which must not
+  import `apps` — that is the portable layer and the gate enforces it. Source in
+  `clients/<client>/automation/executor/apps/<app>/`; one app = one deploy = one
+  rollback. Gates `scripts/check-executor.sh` +
+  `scripts/test-check-executor.sh`. Detail: `skills/turvez/references/executor.md`.
+- **Windmill — exception engine.** Chosen when someone other than us operates a
+  form/dashboard, or step-level replay is a requirement. One instance with a
+  workspace per client. The graph is `flow.yaml`; the work is **Go script
+  nodes** (`func main(...) (interface{}, error)`), so the compiler checks the
+  contract and Windmill derives the input schema/UI. TypeScript/Python is legal
+  only for a dispatch-only WAC orchestrator (`docs/language-policy.md`). Costs
+  Postgres + workers; AGPL core, EE for SSO/audit/PR gates. Deploy one flow at a
+  time — never `wmill sync push`.
 - **dagnats — exception engine** (pinned `v0.0.32`). One binary: embedded NATS
   JetStream + engine + HTTP API + console. The worker (`cmd/worker`) registers
   twelve generic Go tasks and **pulls**; it is stateless and horizontally
   repeatable. Recipes are JSON in `clients/<client>/automation/dagnats/`.
-  Chosen for typed contracts, native approvals, no arbitrary code, one binary,
-  or an AGPL/Postgres constraint.
+  Chosen when the contract **forbids code an agent wrote from running at
+  runtime**, or requires a closed typed task set proven before a run. AGPL,
+  "avoid Postgres" and "one binary instead of two" no longer decide: the default
+  is MIT, one container, embedded database.
 - **Dagu — level 2 only.** A separate GPLv3 binary that runs YAML DAGs over
   commands the client already has (SSH, backup, deploy). When it is the
   client's engine, the source is `automation/dagu/*.yaml` and the dags dir is
   the deployment target; ad-hoc jobs can also live outside the repo. Never a
   second orchestrator for a client with dagnats/Windmill source.
-- **Nango — credential and tool layer.** OAuth/token store plus an HTTP proxy;
+- **Nango — credential and tool layer, opt-in.** Not scaffolded for a new
+  client: the default engine holds its own accounts. Added when the credential
+  must live outside the runtime (several agents on one connection, a ceiling
+  enforced outside it, `data_class: sensitive`). OAuth/token store plus an HTTP proxy;
   scripts and recipes call `${NANGO_HOST}/proxy/...` with `Connection-Id: <client>`
   and `Provider-Config-Key: <provider>`, so no raw token reaches git, Windmill
   or the run. Agent Sessions add a per-session MCP server (`mcp_url` +
@@ -168,14 +192,21 @@ never change the repo shape.
 - **The repo is the spine, not the runtime.** The engine is per client in
   `client.yaml`; changing it does not change the folder, the fieldbook, the
   evals or the tenancy rules.
-- **Windmill by default, dagnats by exception.** The default covers UI, replay
-  and non-trivial code; dagnats is chosen only for the contract criteria in
-  `docs/client-spine.md#choosing-the-engine`.
+- **Executor by default; dagnats and Windmill by exception.** Supersedes
+  "Windmill by default" (accepted 2026-11-14, superseded 2026-12-10): that
+  decision chose Windmill for UI, replay and non-trivial code, and those needs
+  are now either covered by the default or a named exception. The default needs nothing beyond itself,
+  so a fresh client installs no broker and no second service; the exceptions are
+  the contract criteria in `docs/client-spine.md#choosing-the-engine`. Criteria
+  that died with the move: AGPL, "avoid Postgres", "one binary instead of two" —
+  the default wins all three.
 - **Recipes over handlers** (dagnats). Conditionals, loops and extraction cover
   almost all client work; a new Go handler needs typed I/O, table tests and
   human review.
-- **Go for the nodes** in both engines. TS/Python exists only where Windmill
-  implements the graph API, and only as dispatch (`docs/language-policy.md`).
+- **Language follows the engine, deliberately.** Go for Windmill and dagnats
+  script nodes and for services; TypeScript for an Executor app, because the
+  engine runs TypeScript. TS/Python in Windmill exists only for a dispatch-only
+  WAC orchestrator (`docs/language-policy.md`).
 - **Credentials in Nango, not in the repo.** Provider tokens are connections;
   the client slug is the connection id. `clients/credentials_test.go` enforces
   the naming and follows `WORKFLOWS_DIR` into an ops repo.

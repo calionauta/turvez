@@ -287,6 +287,24 @@ done < <(grep -oE '`[a-z0-9-]+\.md`' "$ROOT/docs/README.md" | tr -d '`' | sort -
 need_text README.md "docs/README.md" "the root README leads to the index"
 need_text llms.txt "docs/README.md" "an agent can find the doc index from its task index"
 
+# --- architecture-record ---------------------------------------------------
+# ARCHITECTURE.md is the decision record and it drifts the moment the default
+# engine moves: it claimed `"default": "windmill"` for a day after the switch,
+# because the truth lives in engines.json and the prose is written by hand.
+# These are the facts a script CAN check — the choice itself, the engine count,
+# and the status line that makes a reversal visible instead of silent.
+for f in ARCHITECTURE.md README.md llms.txt skills/turvez/SKILL.md; do
+  if grep -qE '"default"[[:space:]]*:[[:space:]]*"[a-z]+"' "$ROOT/$f" 2>/dev/null; then
+    claimed="$(grep -oE '"default"[[:space:]]*:[[:space:]]*"[a-z]+"' "$ROOT/$f" | head -1 | grep -oE '"[a-z]+"$' | tr -d '"')"
+    if [ "$claimed" = "$default_engine" ]; then ok
+    else bad "$f claims default engine \"$claimed\" but engines.json says \"$default_engine\""; fi
+  fi
+done
+# The record must lead with a status line: an undated decision record is
+# indistinguishable from a stale one (docs/README.md, gogogo's rule).
+need_text ARCHITECTURE.md "Status:" "the decision record opens with its status line"
+need_text ARCHITECTURE.md "superseded" "a reversed decision is marked superseded, never rewritten"
+
 # --- cmd-turvez ------------------------------------------------------------
 # The router is only safe because it cannot write. That is a property of the
 # source, so it is checked as one: the verbs exist, the write verbs do not, and
