@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.3](https://github.com/calionauta/turvez/compare/v0.2.2...v0.2.3) (2026-12-10)
+
+
+### Features
+
+* **discovery:** o gate do degustia passa a falar HTTP, e o CI para de pular ([e09ddba](https://github.com/calionauta/turvez/commit/e09ddba6170994060db505370518635f7cd104d9))
+
+
+### Bug Fixes
+
+* **discovery:** o red-proof assume o ambiente, em vez de exigir um checkout ([5b164c2](https://github.com/calionauta/turvez/commit/5b164c215073999f8ee333a9bf2f17d06044dd76))
+
 ## [0.2.2](https://github.com/calionauta/turvez/compare/v0.2.1...v0.2.2) (2026-12-10)
 
 
