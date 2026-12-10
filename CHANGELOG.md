@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.4](https://github.com/calionauta/turvez/compare/v0.2.3...v0.2.4) (2026-12-10)
+
+
+### Bug Fixes
+
+* **scaffold:** os quatro engines agora entregam um cliente que passa o proprio teste ([c315266](https://github.com/calionauta/turvez/commit/c315266248e979d1d200f629d69f99a4306cd951))
+
+
+### Documentation
+
+* **distribution:** o split de dois repos acabou; degustia-full esta arquivado ([709c119](https://github.com/calionauta/turvez/commit/709c11956734d6b764ead638ada6e2096a343a4f))
+
 ## [0.2.3](https://github.com/calionauta/turvez/compare/v0.2.2...v0.2.3) (2026-12-10)
 
 
