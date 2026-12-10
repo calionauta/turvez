@@ -9,8 +9,7 @@
   `OPS=$PWD; cd $TURVEZ_CHECKOUT && WORKFLOWS_DIR=$OPS/clients go test ./clients/`.
 - Detection, ambiguous cases and the full env set: `docs/ops-repo.md`.
 
-Client ask (`skills/turvez/SKILL.md` → "New client, from the first message"), in
-order:
+A client ask — `skills/turvez/SKILL.md`, "New client, from the first message":
 
 1. No `clients/<client>/` → new client. Scaffold with
    `./scripts/new-client.sh <client>` **in the ops repo**, never here. `executor`
@@ -64,84 +63,53 @@ wrong: `docs/client-spine.md#choosing-the-engine`.
 
 ## Layout
 
-- `clients/<client>/automation/<engine>/` — THE automation code. Fieldbook in
+- `clients/<client>/automation/<engine>/` — THE automation code. Fieldbook:
   `clients/<client>/README.md` (copy `clients/_template/FIELDBOOK.md`).
-- `clients/<client>/discovery/` — **convention by presence**: one
-  `<respondente>.processo.json` per interview, `DIVERGENCIAS.md` (2+),
-  `decision-tree.yaml`, `perguntas.yaml` (a **blocking** open question refuses
-  the client). Absent folder = nothing changes.
-  `references/discovery.md`, `references/proposal-questions.md`.
-- `clients/<client>/metrics.yaml` — service KPIs for the cycle report.
-- `env/<client>.env.example` — secret names (commit). `env/<client>.env` —
-  values, never committed. `secrets/<client>/*.env.age` ciphertext is OK in
-  **ops repos only**.
-- Template keeps only `_template/ executor-example/ example-client/ ops/
-  personal/` (`docs/ops-repo.md`): `executor-example/` is the default-engine
-  fixture, `example-client/` the exception-path one.
-- Components, diagrams, data flow: `ARCHITECTURE.md`. `cmd/turvez/` is a
-  **read-only** router (no write verb by design — `main_test.go` fails if one
-  appears); handler registry: `internal/handlers/`, never invent a task name.
+- `clients/<client>/discovery/` — **convention by presence** (absent = nothing
+  changes): `<respondente>.processo.json`, `DIVERGENCIAS.md` (2+),
+  `decision-tree.yaml`, `perguntas.yaml`. A **blocking** open question refuses
+  the client. `references/discovery.md`.
+- `clients/<client>/metrics.yaml` — cycle-report KPIs.
+- `env/<client>.env.example` commits secret NAMES; `env/<client>.env` and
+  `secrets/<client>/*.env.age` values never go in the template (`docs/ops-repo.md`).
+- Fixtures: `executor-example/` (default engine), `example-client/` (exception path).
+- Diagrams and data flow: `ARCHITECTURE.md`. `cmd/turvez/` is a **read-only**
+  router (no write verb — `main_test.go` fails if one appears); handler registry:
+  `internal/handlers/`, never invent a task name.
 
-## Rules
+## Rules (full text: `docs/rules.md`)
 
-- Automation code = the engine's own shape: an Executor app (TypeScript) by
-  default, workflow JSON for dagnats, `flow.yaml` for Windmill. **Never
-  arbitrary script exec from JSON.** A new Go handler is a last resort (typed
-  I/O, table tests, human review) — recipes plus the 12 generic tasks first.
-- Secrets by NAME in JSON (`"auth_secret": "ACME_X"`), values only in
-  `env/<client>.env` or age. Provider credentials are never a value here:
-  connected once in the engine's account store or a broker (`docs/secrets.md`).
-- Language follows the engine, not preference: Go for Windmill/dagnats nodes and
-  services, TypeScript for an Executor app. `domain/` must not import `apps`.
-  Normative: `docs/language-policy.md`; gates `lint-scripts.sh`,
-  `check-executor.sh`.
-- Deployment is per layer (`deployment.executor|windmill|nango`): `cloud` or
-  `self_hosted`, recorded separately, asked by `new-client.sh`. Silence is refused.
-- A broker is per client and opt-in, never scaffold inheritance (`NANGO_CLIENT_ID`
-  scopes it; `--shared` is a `data_class: normal` pilot). `access:` in
-  `client.yaml` + the ceiling in `catalog/policy.yaml`; `identity` is explicit
-  (`org` recommended, `per-user` only for per-person attribution). **Never paste
-  a credential value** — connect via `./scripts/nango-connect.sh <client>
-  --provider <slug> --link --open`. `go test ./clients/` +
-  `clients/credentials_test.go` enforce all of it.
-- Tenancy: no shared names. Workflows are `<client><sep><wf>` (sep in
-  `naming.json`), triggers `<client>-…`, webhook paths carry `<client>`; `ops/`
-  is the platform namespace. Register per client.
-- Alerts: every production automation needs a failure path to a human, never
-  only the console — `on_failure`, the DLQ watchdog, a probe on `GET /health`.
-  Wiring: `docs/alerting.md`.
-- dagnats traps (silent at run time — read before editing a recipe): a trigger
-  run arrives as `{…, "data": …}`, so open recipes with `((.data // .) | …)`.
-  Rest: `docs/writing-recipes.md#dagnats-traps-verified-against-the-pinned-upstream-source`.
-- Recurrent shell work never goes into a product engine: `docs/sandbox-policy.md`
-  and `docs/script-execution.md`. One-offs via `scripts/sandbox-run.sh`.
-- Windmill: never `wmill sync push` (it deletes remote items); one flow at a
-  time after `wmill flow preview`, and logic in Go/TS scripts, not YAML
-  expressions (`skills/turvez/references/windmill.md`).
+The four that change what you do before reading anything else:
 
+- **Automation code = the engine's own shape.** Executor app (TypeScript) by
+  default, workflow JSON for dagnats, `flow.yaml` for Windmill. **Never arbitrary
+  script exec from JSON.** A new Go handler is a last resort.
+- **Secrets by NAME only** (`"auth_secret": "ACME_X"`); values live in
+  `env/<client>.env` or age, never in JSON, docs, chat or a prompt.
+- **Deployment is per layer** (`deployment.executor|windmill|nango`): `cloud` or
+  `self_hosted`, recorded separately; silence is refused.
+- **No shared names**: workflows `<client><sep><wf>` (sep in `naming.json`),
+  triggers `<client>-…`, `ops/` is the platform namespace.
+
+Everything else — language policy, broker and `access:` ceiling, alerts,
+dagnats traps, sandbox routing, Windmill — is stated once in **`docs/rules.md`**.
 ## Commands
 
 ```bash
-make validate                  # THE gate: every engine with source + the contracts
-go test ./...                  # structure, tenancy, jq, secrets guard, engine layer
-./scripts/test-decisions.sh    # tree ↔ artifacts ↔ docs (catches doc drift)
-./scripts/test-check-executor.sh  # proves the default-engine gate actually fires
-./scripts/lint-scripts.sh      # script language policy (Go vs TS/Python)
+make validate             # THE gate: every engine with source + the contracts
+go test ./...             # structure, tenancy, jq, secrets guard, engine layer
+./scripts/test-decisions.sh          # tree ↔ artifacts ↔ docs (catches drift)
+./scripts/test-check-executor.sh     # proves the default-engine gate fires
 ./scripts/check-client-artifacts.sh  # discovery schema + perguntas (absent = no-op)
-./scripts/metrics-report.py clients/<client>   # cycle report
+./scripts/metrics-report.py clients/<client>
 
-# dagnats engine (exception path)
-dagnats workflow validate <file> && dagnats workflow register <file>   # propose, wait
+# dagnats engine (exception path) — propose, then wait
+dagnats workflow validate <file> && dagnats workflow register <file>
 ```
 
-`make validate` runs each engine gate that has source, so do not call them one by
-one unless debugging. Other `dagnats` verbs (`run`, `trigger`, `dlq`, REST):
-`docs/agent-tools.md`; first run `docs/first-run.md`; flows `docs/workflows.md`;
-deployment profiles `docs/deployment-profiles.md`.
-
-**CLI target:** NATS-first (`DAGNATS_NATS_URL`); `DAGNATS_API_URL` is only the
-approval shim and does not move the CLI. A port already forwarded elsewhere
-makes it read another server — symptom: runs stay `queued`, `workers list` empty.
+`make validate` already runs every engine gate with source. Other verbs, the
+NATS-first CLI trap, flows and deployment profiles: `docs/agent-tools.md`,
+`docs/first-run.md`, `docs/workflows.md`, `docs/deployment-profiles.md`.
 
 ## Stack
 
@@ -163,10 +131,9 @@ Go 1.27 (`go.mod`), dagnats v0.0.32 pinned, NATS JetStream embedded, worker
 
 ## Observability
 
-Every model call is an `llm.complete` step with the prompt built in a prior step,
-so it persists; gates are `condition` steps. The storage map **differs per
-engine** and retention is agreed per store, not defaulted —
-`docs/observability.md`.
+Every model call is an `llm.complete` step with its prompt built in a prior step,
+so it persists; gates are `condition` steps. Storage and retention **differ per
+engine** — `docs/observability.md`.
 
 ## Commits and releases
 
@@ -179,5 +146,5 @@ engine** and retention is agreed per store, not defaulted —
 - Merging the release PR tags and publishes the GitHub Release. Never tag by
   hand after the `v0.1.0` bootstrap. Never move the version to 1.x without a
   human asking: `guard-version.sh` (CI) blocks a 1.x manifest.
-- `./scripts/install-hooks.sh` once per clone (pre-commit scan + commit-msg).
-- Ops repos pin `TURVEZ_REF` to a release tag; SHA only for an unreleased commit.
+- `./scripts/install-hooks.sh` once per clone; ops repos pin `TURVEZ_REF` to a
+  release tag (SHA only for an unreleased commit).

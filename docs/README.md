@@ -51,6 +51,7 @@ task** — read it when you have a job, read this when you have a doc name.
 | Doc | Read when | Gate |
 |---|---|---|
 | `agent-tools.md` | authoring as an agent: exact CLI/API, plus `turvez` (read-only router) | `go build ./cmd/turvez` |
+| `rules.md` | the normative constraints in full — the ones `AGENTS.md` only summarises | `scripts/test-decisions.sh` |
 | `alerting.md` | a production recipe needs `on_failure`, the DLQ watchdog, an uptime probe | `go test ./clients/` |
 | `tenancy-evolution.md` | growing from one shared stack to per-client isolation without redesign | `scripts/verify-isolation.sh` |
 | `isolating-a-client.md` | extracting one client onto its own host | `scripts/extract-client.py` |
