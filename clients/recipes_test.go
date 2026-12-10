@@ -230,6 +230,38 @@ func recipeRefs(t *testing.T) []recipeRef {
 
 // hasDagnatsClient reports whether any client folder claims the dagnats engine.
 // It reads client.yaml directly so the recipe tests agree with
+// TestBrokerProseIsNotABrokerDependency pins the bug that made `new-client.sh`
+// produce a client failing its own contract test: the detector matched the word
+// "nango" inside comments, so a scaffold that merely *explained* the opt-in
+// broker looked like it depended on one. A comment is not a dependency, and a
+// real use is.
+func TestBrokerProseIsNotABrokerDependency(t *testing.T) {
+	dir := t.TempDir()
+	write := func(rel, body string) {
+		full := filepath.Join(dir, rel)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Prose in every comment style the repo writes: none of these is a dependency.
+	write("client.yaml", "# a broker (nango) is opt-in, see docs/access-plane.md\nengine: executor\n")
+	write("README.md", "| Field | via Nango integration |\n")
+	write("automation/executor/apps/app/index.ts", "// NANGO_HOST is only for the opt-in broker path\n/* nango-connect.sh is how */\n")
+	if clientUsesNango(dir) {
+		t.Error("a comment mentioning the broker counted as a dependency — that is what made a fresh scaffold fail its own contract test")
+	}
+
+	// A real dependency, in the shape the repo actually writes it.
+	write("automation/executor/apps/app/index.ts", "const u = `${process.env.NANGO_HOST}/proxy/hubspot`;\n")
+	if !clientUsesNango(dir) {
+		t.Error("a real Nango proxy URL did not count as a dependency — the test would stop asking for deployment.nango")
+	}
+}
+
 // TestClientManifests instead of guessing from directory names.
 func hasDagnatsClient(t *testing.T) bool {
 	t.Helper()
@@ -619,6 +651,13 @@ func deploymentError(fields map[string]string, engine string, usesNango bool) st
 // clientUsesNango reports whether anything under the client references the
 // broker: recipes, flows or env examples. A client that never touches Nango is
 // not asked to declare where Nango runs.
+// clientUsesNango reports whether a client actually reaches for a broker, so the
+// test can ask for `deployment.nango` only when one is in use.
+//
+// It must read USAGE, not mentions. A comment saying "a broker is opt-in" — or a
+// fieldbook explaining that Nango exists — made every scaffolded client look like
+// it needed a broker, so `new-client.sh` produced a client that failed the
+// contract test on its first run. Prose about a layer is not a dependency on it.
 func clientUsesNango(dir string) bool {
 	found := false
 	_ = filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
@@ -634,9 +673,26 @@ func clientUsesNango(dir string) bool {
 		if err != nil {
 			return nil
 		}
-		text := strings.ToLower(string(raw))
-		if strings.Contains(text, "nango") || strings.Contains(text, "provider-config-key") {
-			found = true
+		for line := range strings.SplitSeq(string(raw), "\n") {
+			text := strings.ToLower(strings.TrimSpace(line))
+			// Skip comments in every flavour the repo writes them in.
+			if text == "" || strings.HasPrefix(text, "#") ||
+				strings.HasPrefix(text, "//") || strings.HasPrefix(text, "*") ||
+				strings.HasPrefix(text, "/*") {
+				continue
+			}
+			// A real use names the broker as a dependency: a proxy URL, the
+			// header it requires, the env var, or the connections file.
+			if strings.Contains(text, "provider-config-key") ||
+				strings.Contains(text, "nango_host") ||
+				strings.Contains(text, "nango_secret_key") ||
+				strings.Contains(text, "nango_client_id") ||
+				strings.Contains(text, "nango-connect") ||
+				strings.Contains(text, "/proxy/") ||
+				strings.Contains(text, "connections.json") {
+				found = true
+				return nil
+			}
 		}
 		return nil
 	})

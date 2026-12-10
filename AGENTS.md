@@ -13,10 +13,10 @@ Client ask (`skills/turvez/SKILL.md` → "New client, from the first message"), 
 order:
 
 1. No `clients/<client>/` → new client. Scaffold with
-   `./scripts/new-client.sh <client>` **in the ops repo**, never here
-   (`--engine=dagnats|windmill|dagu` only for a recorded exception). The default
-   needs nothing else: do not propose a broker, Postgres or Windmill unless Q0.1
-   fires.
+   `./scripts/new-client.sh <client>` **in the ops repo**, never here. `executor`
+   is the default and needs no `--engine=` flag; every other engine needs a
+   recorded `engine_reason:`. Do not propose a broker, Postgres or Windmill
+   unless Q0.1 fires.
 2. Nobody mapped how they work (no fieldbook, no `discovery/*.processo.json`) →
    send them the **degustia** interview in `processo` mode
    (`references/client-intake.md` §0); never run discovery in this repo. It

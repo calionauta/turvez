@@ -44,14 +44,21 @@ How they decide: (e.g. Slack #sales, 4h business-hours SLA)
 
 | System | Use | Secret NAME | Value owner |
 |---|---|---|---|
-| HubSpot | deals stage=qualified, via Nango integration `hubspot` | `NANGO_SECRET_KEY` | operator via Nango |
+| HubSpot | deals stage=qualified | connected in the app's own account store | operator |
 | Slack #sales | notify | `TODO_SLACK_WEBHOOK_URL` | us via age |
 
-Rule: provider OAuth/API keys live in **Nango** as a connection tagged
-`turvez_client=TODO-CLIENT` (`docs/nango.md`), authorised with
-`./scripts/nango-connect.sh TODO-CLIENT --provider <slug> --link --open` — never
-pasted here. Record the id Nango assigns in `nango/connections.json` if a recipe
-needs it literally.
+Rule: **provider OAuth/API keys are connected once, never pasted here.** Where
+depends on the layer, and the default is the app itself:
+
+- **Default engine:** the app declares the provider in `providers.ts` and the
+  operator connects it in the Executor dashboard. The credential never enters
+  the source tree and the agent never holds it.
+- **A broker (`nango`) — only if the credential must live outside the runtime**
+  (`docs/access-plane.md`): a connection tagged `turvez_client=TODO-CLIENT`,
+  authorised with `./scripts/nango-connect.sh TODO-CLIENT --provider <slug>
+  --link --open` (`docs/nango.md`). Record the id Nango assigns in
+  `nango/connections.json` if a recipe needs it literally.
+
 Value only in `env/TODO-CLIENT.env` (local) or `secrets/TODO-CLIENT/env.age`.
 
 ## 3.1 Access plane (only if the client's agents call tools)
