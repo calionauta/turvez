@@ -248,7 +248,20 @@ fi
 # without the folder is untouched — that is why this can run on every checkout
 # without asking anyone to opt in. Degustia absent is a loud SKIP, not a failure;
 # TURVEZ_DISCOVERY_STRICT=1 turns that skip into a failure for CI.
+# The schema gate's own transports, proved before they are relied on: a broken
+# transport goes quiet, and quiet is indistinguishable from "nothing to check".
+echo "== degustia schema transports"
+if ! schema_out="$(python3 "$HERE/test-degustia-schema.py" 2>&1)"; then
+  printf '%s\n' "$schema_out" >&2
+  failed=1
+else
+  printf '%s\n' "$schema_out"
+fi
+
 echo "== discovery + decision trees + proposal questions"
+# CI sets TURVEZ_DISCOVERY_STRICT=1: there, a "degustia unavailable" skip would
+# hide a broken contract forever. The schema gate now reaches the public MCP
+# over HTTP, so strictness no longer depends on a local checkout.
 if ! art_out="$("$HERE/check-client-artifacts.sh" "$ROOT" 2>&1)"; then
   printf '%s\n' "$art_out" >&2
   failed=1

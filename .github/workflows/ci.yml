@@ -98,6 +98,13 @@ jobs:
         # and test-engines.sh shells out to it, so install unconditionally.
         run: npm install -g windmill-cli
       - name: Validate every engine in this checkout
+        # TURVEZ_DISCOVERY_STRICT turns the discovery gate's "degustia absent"
+        # skip into a failure. It was never set, so the processo.json contract
+        # was validated nowhere — a green build proving nothing. Safe to set now
+        # that degustia-schema.py falls back to the public MCP over HTTP
+        # (`report_schema` is in the anonymous allowlist).
+        env:
+          TURVEZ_DISCOVERY_STRICT: "1"
         run: make validate
       - name: Every declared engine scaffolds and validates
         # dagu was declared in engines.json, new-client.sh and the contract test
