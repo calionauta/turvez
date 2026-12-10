@@ -95,13 +95,18 @@ operator produces confident answers about the wrong half.
   as curation.
 - **Skill and MCP must ship together.** A new skill against an old MCP tells the
   host to call a tool that is not there.
-- **Never paste the catalog into a public repo.** Point at the URL.
-- **Two degustia repos, two audiences.** `calionauta/degustia` is the **public**
-  one (thin skill + MCP config) and is what a partner installs;
-  `calionauta/degustia-full` is the **private** monorepo holding the catalog and
-  the engine. The public one is a build output of `public-mirror/` inside the
-  private one, published with `git subtree push`. Never point a partner at
-  `degustia-full`: it is private, and it is where the asset lives.
+- **One degustia repo.** `calionauta/degustia` is public and holds everything:
+  the prose skill a partner installs, the engine, and the catalog with prices
+  and caveats. The catalog was never the moat; staying current with it is.
+  What a partner installs is still the thin skill
+  (`npx skills add calionauta/degustia`); a diagnosis can also run fully offline
+  from a clone.
+- **`calionauta/degustia-full` is archived — do not point anyone at it.** It was
+  the private monorepo, and the public repo used to be a build output of
+  `public-mirror/` inside it, published with `git subtree push`. That split is
+  gone: the engine is in the open repo now, and the mirror script with it. If a
+  page still tells you to publish with `git subtree push`, it is describing the
+  old shape.
 - **The public skill is `degustia`, the engine is `degustia-diagnostico`.**
   Two skills answering to one trigger is how a host loads the wrong one.
 - **`opencode mcp add` writes the project config by default.** Without
