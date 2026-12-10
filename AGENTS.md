@@ -10,6 +10,26 @@
 - Env: `TURVEZ_CHECKOUT` (template clone), `TURVEZ_OPS_DIR` (ops root),
   `WORKFLOWS_DIR` (override for tests/register).
 
+## Q0.2 — "automate/integrate X for a client"
+
+`skills/turvez/SKILL.md` → "New client, from the first message" is the loop.
+The four decisions it makes, in order:
+
+1. No `clients/<client>/` → new client: `docs/client-spine.md`, scaffold with
+   `./scripts/new-client.sh <client>` **in the ops repo**, never here. The
+   default engine needs nothing else — do not propose a broker, Postgres or
+   Windmill unless Q0.1 fires.
+2. Nobody mapped how they work (no fieldbook, no `discovery/*.processo.json`) →
+   hand them the **degustia** interview in `processo` mode
+   (`references/client-intake.md` §0), never discovery in this repo. Degustia
+   arrives by MCP (`https://degustia-mcp.calionauta.com/mcp`), else the public
+   skill, else a local checkout — `docs/distribution.md`. Absent, say so:
+   `scripts/degustia-schema.py` SKIPs loudly, so never invent a `processo.json`.
+3. Engine → Q0.1. Silence means `executor`; any other needs `engine_reason:`
+   in `client.yaml` naming the contract clause (`go test` enforces it).
+4. Before a proposal (not before a build): `references/proposal-questions.md`.
+   A blocking question still open refuses the client.
+
 ## Engines (Q0.1 — before touching automation code)
 
 - The repo is the **spine**; the engine is per client, in
@@ -72,7 +92,8 @@
 - `internal/secret/` — env + age loader. `internal/opshttp/` — approval shim.
 - `internal/access/` — access plane (the client's own agents calling tools): parses
   `access:` and the ceiling, owns the invariants (`docs/access-plane.md`).
-- `clients/<client>/automation/dagnats/*.json` — THE automation code. `clients/_template/` — skeletons.
+- `clients/<client>/automation/<engine>/` — THE automation code (`executor/apps/<app>/`
+  or `dagnats/*.json`). `clients/_template/` — skeletons.
 - `clients/<client>/README.md` — per-client fieldbook (copy from `clients/_template/FIELDBOOK.md`).
 - `clients/<client>/discovery/` — **convention by presence**: `<respondente>.processo.json`
   (one per interview), `DIVERGENCIAS.md` (2+ respondents), `decision-tree.yaml`,
@@ -96,15 +117,12 @@
 - Secrets by NAME in JSON (`"auth_secret": "ACME_X"`); values only in env/age.
   Provider credentials are never a value here at all: they are connected once in
   the engine's own account store (Executor dashboard) or in a broker.
-- Script nodes are **Go** in Windmill and dagnats. An Executor app is
-  TypeScript because the engine runs TypeScript; business rules go in `domain/`,
-  which must not import `apps`. TypeScript/Python also for a Windmill WAC
-  orchestrator that dispatches to Go scripts (`taskScript`/`taskFlow`) —
-  `docs/language-policy.md`, gates `./scripts/lint-scripts.sh` +
-  `./scripts/check-executor.sh`.
-- Deployment is per layer: `deployment.windmill` and `deployment.nango` record
-  whether each layer runs `cloud` or `self_hosted`, separately; `new-client.sh`
-  asks for each one and the manifest test refuses silence.
+- Language (`docs/language-policy.md`): Go for Windmill/dagnats script nodes and
+  services; TypeScript for an Executor app, because the engine runs TypeScript —
+  business rules in `domain/`, which must not import `apps`. Gates:
+  `./scripts/lint-scripts.sh`, `./scripts/check-executor.sh`.
+- Deployment is per layer (`deployment.executor|windmill|nango`): `cloud` or
+  `self_hosted`, recorded separately, asked by `new-client.sh`. Silence is refused.
 - Access plane: `access:` in `client.yaml` + ceiling in `catalog/policy.yaml`.
   Policy in git, connections/grants in the broker — connecting an allowed app
   needs no PR. One broker per client (`NANGO_CLIENT_ID`); `--shared` is a
@@ -121,13 +139,11 @@
 - Alerts: every production recipe gets `on_failure` → notify; `ops/dlq-watchdog`
   covers silent DLQ buildup; external probe on `GET /health` covers total death.
   Never rely solely on the console (see `docs/alerting.md`).
-- dagnats v0.0.32 traps: `on_failure` targets need `aux_steps` + no
-  `depends_on`; `sleep`/`approval` steps take no `task`; `map` = 1 dep
-  emitting an array; trigger runs arrive as `{…, "data": …}` — open recipes
-  with `((.data // .) | …)`; cron schedules default to UTC (`cron_timezone`
-  overrides). Durations accept integer ns (`30000000000`) **or** Go strings
-  (`"30s"`), and `$schema` is accepted (optional). Allowed/excluded engine
-  surfaces: `docs/writing-recipes.md#what-the-engine-allows-in-this-runtime`.
+- dagnats v0.0.32 traps (`docs/writing-recipes.md#dagnats-traps-verified-against-the-pinned-upstream-source`):
+  `on_failure` needs `aux_steps` + no `depends_on`; `sleep`/`approval` take no
+  `task`; a trigger run arrives as `{…, "data": …}` — open recipes with
+  `((.data // .) | …)`. Allowed engine surfaces:
+  `docs/writing-recipes.md#what-the-engine-allows-in-this-runtime`.
 - Windmill: no dependency of this repo, and not a global default. Never `wmill sync
   push` (deletes remote items); push one flow at a time after `wmill flow
   preview`. Keep logic in Go/TS scripts, not in YAML expressions
@@ -153,22 +169,15 @@ go test ./...            # structure, tenancy, jq expressions, secrets guard
                                  # open blocking questions (absent = no-op)
 ./scripts/metrics-report.py clients/<client>   # cycle report from metrics.yaml
 
-# dagnats engine
-dagnats workflow validate <file> && dagnats workflow register <file>
-dagnats run start <client>.<wf> '<json>' --watch | --json
-dagnats run status|events|output|inspect <run-id> [--last]
-dagnats run list [--workflow=<client>.<wf>]   dagnats run cancel <run-id>
-dagnats run signal <run-id> approval '{"approved":true}'
-dagnats trigger create <wf> --cron="0 2 * * *" [--tz=UTC] | --webhook=/hooks/<client>/x | --subject="s"
-dagnats trigger test "<expr>" --count=3   dagnats trigger list|enable|disable|delete <id>
-dagnats dlq list --run=<id>   dagnats dlq replay --run=<id>   dagnats trace <run-id>
-curl -X POST $OPS/ops/approvals/<run> -H "Authorization: Bearer $TOK" -d '{"approved":true}'
+# dagnats engine (exception path)
+dagnats workflow validate <file> && dagnats workflow register <file>   # propose register, wait
 ```
 
-REST: `POST /workflows|/runs|/runs/{id}/cancel|/runs/{id}/signal/{n}|/runs/{id}/approval/{s}?action=approve|reject&token=…`.
-First run + traps: `docs/first-run.md`. Flows and formats: `docs/workflows.md`. Client deployment model (embedded vs
-managed vs multi-tenant, gateway placement): `docs/deployment-profiles.md`.
-Full CLI/API reference: `docs/agent-tools.md`. After edits: `go test ./...`, `dagnats workflow validate`.
+Every other `dagnats` verb — `run start|status|events|output|inspect|list|cancel`,
+`run signal`, `trigger create|test|list|enable|disable|delete`, `dlq`, plus the
+REST surface — is in `docs/agent-tools.md`. First run and traps:
+`docs/first-run.md`. Flows and formats: `docs/workflows.md`. Client deployment
+model: `docs/deployment-profiles.md`.
 
 **CLI target:** the CLI is NATS-first — it reads `DAGNATS_NATS_URL`
 (default `nats://127.0.0.1:4222`). `DAGNATS_API_URL` is only the worker's

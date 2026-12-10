@@ -286,6 +286,39 @@ instead of pasting its text into a prompt.
 - Secrets by NAME only. Never print values.
 - SaaS OAuth integrations: use **Nango** (`references/nango.md`), never raw tokens in Windmill variables or dagnats recipes. If the **client's own agents** will call those tools, that is the access plane (`docs/access-plane.md`): a ceiling in `catalog/policy.yaml`, one broker per client, grants self-serve — not another engine. Client keys/tokens: never ask for them in chat. Record `deployment.windmill` and `deployment.nango` separately (`cloud` or `self_hosted`) at onboarding — `new-client.sh` asks for each, and `connect-remotes.sh --client <slug>` collects endpoints + secrets. Then ask the operator to authorise via `./scripts/nango-connect.sh <client> --provider <slug> --link --open`.
 
+## New client, from the first message
+
+"Do I automate/integrate X for this client?" — in this order, and stop at the
+first step that already answers it:
+
+1. **Is there a `clients/<client>/`?** No → it is a new client, read
+   `docs/client-spine.md` then `references/client-intake.md`, and scaffold with
+   `./scripts/new-client.sh <client>` **in the ops repo** (never in this
+   template — `go test` refuses a real client here). The default engine needs
+   no other system; do not propose Windmill, Nango, Postgres or a broker unless
+   a signal in the Q0b table above fires.
+2. **Has anyone mapped how their work runs?** No fieldbook and no
+   `discovery/*.processo.json` → hand the client the **degustia** interview in
+   `processo` mode (`references/client-intake.md` §0); do not run discovery
+   yourself in this repo. Mapped → ≤2 fact questions + the local degustia
+   ranker for a tool choice.
+3. **Engine** → Q0b table. Silence means `executor`.
+4. **Build** → the loop for that engine (below).
+5. **Proposal questions** before a proposal, not before a build:
+   `references/proposal-questions.md`. A blocking one still open refuses the
+   client (`./scripts/check-client-artifacts.sh --perguntas`).
+
+Degustia is a separate repo and reaches this one in three ways, in order of
+preference: the **MCP** (`https://degustia-mcp.calionauta.com/mcp` — wire it
+with `pi mcp add degustia --url <URL>`, `opencode mcp add`, or
+`claude mcp add --transport http`), the **public skill**
+(`npx skills add calionauta/degustia -g`) when the host has no MCP, or a local
+checkout beside this one. `scripts/degustia-schema.py` already looks in
+`$DEGUSTIA_MCP_CMD`, then `~/Development/degustia/plugin/degustia-mcp.py`, then
+`~/degustia/…`, and degrades to a loud SKIP when none is there — so an agent
+with no degustia must say so rather than invent a `processo.json`.
+Install matrix: `docs/distribution.md`.
+
 ## Build loop (level 0 — dagnats engine)
 
 1. Read `clients/<client>/README.md` + closest `clients/_template/*.json`.
@@ -300,6 +333,38 @@ instead of pasting its text into a prompt.
    `clients/<client>/evals/`; ask whether to generate cases now and whether to run
    the eval. Generating cases is read-only; running costs judge tokens, so it
    needs an explicit yes.
+
+## Build loop (default — executor engine)
+
+Same loop, one surface at a time. `references/executor.md` is the detail file;
+this is the order.
+
+1. Scaffold already exists (`new-client.sh` writes one example app). Replace it
+   rather than starting from nothing: `index.ts` (entry point — **not**
+   `app.ts`), `package.json` (required, pins the `apps` framework), `tools.ts`,
+   `requirements.ts`, `providers.ts`, and `migrations/0001_*.sql` when state is
+   involved.
+2. Business rules go in `domain/`, which must not import `apps` — that is what
+   keeps an engine swap cheap, and `scripts/check-executor.sh` fails the build
+   if it does. Ship `domain/*.test.ts`: they run under plain `node --test`, no
+   server, and the gate executes them.
+3. Accounts in `providers.ts` with `hosts` (declaring a `request` without it is
+   a runtime error). Use **`app`** accounts for anything unattended — a schedule
+   or webhook has no user behind it. `hosts` is what keeps the token from being
+   sendable elsewhere; the agent never holds it.
+4. Approval where the risk is: `approval: always()` or a function over the
+   input. For an imported OpenAPI/GraphQL/MCP router, `withApprovals(router, fn)`
+   applies one rule to the whole surface.
+5. Schedules take a **mutation**, not a workflow, and an app-scoped schedule
+   must target a mutation with no `approval` (the runtime rejects it):
+   `appCron({ expression, timezone }, mutation, input)`.
+6. Webhooks: verify the signature before parsing, make storage idempotent (the
+   engine does not deduplicate or replay), return fast — 45s and 1 MiB limits.
+   Anything slow starts a workflow.
+7. Gate: `./scripts/check-executor.sh` (structure + domain purity + domain
+   tests) and `./scripts/test-check-executor.sh` (proves the gate fires). Deploy
+   is per app: `executor apps create --files <dir>` then
+   `executor apps deploy --app <id> --files <dir>`. Propose, wait.
 
 ## Triggers
 
