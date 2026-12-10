@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.2.0](https://github.com/calionauta/turvez/compare/v0.1.18...v0.2.0) (2026-12-10)
+
+
+### ⚠ BREAKING CHANGES
+
+* **engines:** executor vira o default e credencial deixa de ser engine
+
+### Features
+
+* **engines:** executor vira o default e credencial deixa de ser engine ([466a091](https://github.com/calionauta/turvez/commit/466a0917d66ff3e2e2bef9ee6b0e28efb114a56d))
+
 ## [0.1.18](https://github.com/calionauta/turvez/compare/v0.1.17...v0.1.18) (2026-12-09)
 
 
