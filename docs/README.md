@@ -42,9 +42,11 @@ task** — read it when you have a job, read this when you have a doc name.
 |---|---|---|
 | `nango.md` | a client's OAuth/SaaS credentials: connection naming, proxy, Agent Sessions | `go test ./clients/` |
 | `access-plane.md` | a client's **own** agents calling authenticated tools (the third plane) | `go test ./clients/` |
+| `knowledge.md` | choosing the client's knowledge provider: route-then-read fallback vs Helix Foundry companion; install, boundary, integration contract | `go test ./clients/` + `scripts/knowledge-pick.sh` |
+| `cube.md` | integrating an opt-in metrics semantic layer over a client's SQL source: Cube Core topology, read-only boundary, `metrics-report.py` adapter | `scripts/test-decisions.sh` (`cube-semantic-layer`) |
 | `cloud-remotes.md` | recording Windmill/Nango cloud vs self-hosted endpoints per client | `scripts/connect-remotes.sh --dry-run` |
 | `secrets.md` | anything touching a secret value: names in JSON, values in env/age only | `go test ./clients/` |
-| `tooling.md` | considering a new tool (Nango, Corsair, ACI, agentgateway, Bifrost, OpenBao, Agent Substrate) | `scripts/tool-pick.sh` |
+| `tooling.md` | considering a new tool (Nango, Corsair, ACI, agentgateway, Helix Foundry, OpenFoundry, Cube Core, Bifrost, OpenBao, Agent Substrate) | `scripts/tool-pick.sh` |
 
 ## Operating it
 

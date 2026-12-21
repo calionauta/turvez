@@ -31,6 +31,9 @@ target:
   # dedicated server
   # host: TODO-CLIENT.internal
 data_class: normal     # normal | sensitive
+# Who owns the host/runtime: operator (our infra) | client (client perimeter).
+# `infra: client` is required for data_class: sensitive + knowledge: foundry.
+infra: operator        # operator | client
 owner: TODO-OWNER
 
 # Discovery (skills/turvez/references/discovery.md). `single` is the default and
@@ -41,6 +44,16 @@ owner: TODO-OWNER
 # interviews behind it, because a tree built on one account and labelled
 # "multi-stakeholder" is exactly the kind of fiction this guards against.
 discovery: single     # single | multi
+
+# Knowledge provider (docs/knowledge.md, knowledge.json): one per client; a
+# capability, never an engine. `none` is the default: the answer is in the
+# system of record or the automation. `retrieval` = route-then-read over the
+# client's documents (the fallback). `foundry` = Helix Foundry read-only
+# companion for cross-source/ontology Q&A; requires runtime: dedicated, plus
+# infra: client for data_class: sensitive (both enforced from knowledge.json).
+# Decide with
+# ./scripts/knowledge-pick.sh <client> [--documents|--cross-source|--ontology].
+knowledge: none        # none | retrieval | foundry
 
 # Per-layer hosting (docs/cloud-remotes.md). The operator answers each layer
 # separately. Only the layers this client actually uses are recorded: the

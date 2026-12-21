@@ -10,13 +10,23 @@ first.
 
 | What holds the answer | Build | Do not build |
 |---|---|---|
-| A **system of record** (CRM, ERP, ticketing, wiki with an API) | a **tool call** through Nango: the fixed HTTP proxy in a recipe/flow, or an agent session (MCP) when an agent must choose tools | a local index of a copy that goes stale |
-| **Documents the client owns** (PDFs, contracts, manuals) | **route-then-read** (below) | embeddings by default |
+| A **system of record** (CRM, ERP, ticketing, wiki with an API) | a **tool call** at the source with the engine's accounts (Executor dashboard), or through Nango when a broker is chosen: the fixed HTTP proxy in a recipe/flow, or an agent session (MCP) when an agent must choose tools | a local index of a copy that goes stale |
+| **Documents the client owns** (PDFs, contracts, manuals) | **route-then-read** (below) — `knowledge: retrieval` | embeddings by default |
 | A handful of pages that fit one prompt | no index: long context in a stable prefix — named **CAG** below | Bleve, a vector DB, a reindex pipeline |
 | Long, hierarchical documents needing multi-hop or exact page traceability | **PageIndex (eval-gated alternative)** — tree index + LLM traversal, vectorless, MIT | general vector DB |
 
 The two expensive mistakes are a vector database for a 40-page FAQ, and a local
 index of HubSpot that answers with last month's deal stage.
+
+**Provider slot first (`knowledge:` in `client.yaml`, `docs/knowledge.md`).**
+One provider per client: `none` (default), `retrieval` (this playbook — the
+fallback for documents) or `foundry` (Helix Foundry read-only companion for
+cross-source/ontology/cited Q&A or a client team exploring the graph, on
+`runtime: dedicated`; never alongside `retrieval`). The investment rule here:
+route-then-read + glossary is the entry rung; dense hybrid/rerank inside Bleve
+enters only when the eval shows the cheaper rung misses; no separate vector DB,
+no custom graph/RAG build. Heavy cross-source or ontology work escalates to
+`foundry`, not to more code in this repo.
 
 ## Route, then read (the default shape)
 
@@ -31,7 +41,9 @@ The 2026 default is neither "lexical only" nor "vectors first." For a
 bounded, terminology-rich corpus it is **lexical for identifiers, hybrid
 (BM25 + a small dense model) for natural-language queries**, an optional
 cross-encoder rerank of the candidates, and **reading the parent** of the
-chunk that matched rather than the chunk alone.
+chunk that matched rather than the chunk alone. That is the ceiling's shape;
+the entry rung in this repo is lexical + glossary expanded, and dense hybrid /
+rerank are eval-gated rungs rather than day-one services.
 
 ```
 [question]

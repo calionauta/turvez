@@ -2,7 +2,28 @@
 
 Nango ([github.com/nangohq/nango](https://github.com/nangohq/nango)) is the **Auth & Integration Layer** for Turvez. It manages OAuth 2.0 flows, token storage, automatic token refreshing, and rate-limiting across 1,000+ provider configs (HubSpot, Salesforce, Slack, Google Workspace, QuickBooks, Notion, Linear, Stripe, etc.).
 
-Turvez is the orchestration spine (Windmill or dagnats); **Nango is the credential broker**.
+Turvez's execution engine is the orchestration spine (Executor by default;
+Windmill, dagnats and Dagu by exception). **Nango is an opt-in credential
+broker**, not a scaffold default: the default engine holds its own accounts
+(secrets + OAuth2, user/app accounts, `provider.many()` + `accountRouter`, host
+allowlist + request placement, scoped MCP OAuth connections — upstream
+2.0.0-beta.96, checked 2026-12-21). Read this doc once Nango is chosen because
+the credential must live **outside** the runtime: a non-Executor engine,
+several agents sharing one connection, a policy ceiling/audit outside the
+engine, or the 1,000+ prebuilt provider configs (`docs/access-plane.md`,
+`docs/tooling.md`).
+
+## 0. When Nango is the answer
+
+- The client runs dagnats, Windmill or Dagu and needs SaaS OAuth / refresh.
+- The credential must live in a broker separate from execution (shared by
+  several agents, or under a policy ceiling/audit outside the engine).
+- The prebuilt 1,000+ provider configs / Connect UI save real onboarding work.
+
+Not needed when the client runs **Executor** with one team and no external
+policy ceiling: connect the account once in the Executor dashboard instead.
+`data_class: sensitive` is not a broker signal by itself — it moves the runtime
+to the client's perimeter.
 
 ---
 
@@ -122,10 +143,11 @@ into the new project.
 
 ---
 
-## 3. Using Nango in Windmill
+## 3. Using Nango in Windmill (exception engine)
 
-Windmill is the default engine (`engine: windmill`). The call goes in a **Go
-node** — script nodes are Go in this repo (`docs/language-policy.md`), and the
+Windmill is an exception engine (`engine: windmill`); the default engine,
+Executor, uses its own Accounts unless a broker trigger applies. The call goes
+in a **Go node** — script nodes are Go in this repo (`docs/language-policy.md`), and the
 proxy is plain HTTP, so no Nango SDK is involved. The only non-Go file allowed is
 a thin WAC orchestrator that dispatches to this node with `taskScript()`.
 

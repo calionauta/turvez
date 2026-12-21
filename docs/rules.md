@@ -19,7 +19,8 @@ of a long list are the ones it ignores.
 - Secrets by NAME in JSON (`"auth_secret": "ACME_X"`), values only in
   `env/<client>.env` or age. Provider credentials are never a value here:
   connected once in the engine's account store or a broker (`docs/secrets.md`).
-- **Never paste a credential value** — connect via
+- **Never paste a credential value** — connect it in the engine's own accounts
+  (Executor dashboard, default) or, only when a broker is chosen, via
   `./scripts/nango-connect.sh <client> --provider <slug> --link --open`.
 
 ## Language
@@ -46,6 +47,23 @@ of a long list are the ones it ignores.
   is explicit (`org` recommended, `per-user` only for per-person attribution).
   `go test ./clients/` + `clients/credentials_test.go` enforce all of it.
   Detail: `docs/access-plane.md`, `docs/nango.md`.
+
+## Knowledge companion (opt-in)
+
+- One provider per client: `knowledge: none | retrieval | foundry` in
+  `client.yaml` (default `none`, `knowledge.json`); a capability, never an
+  engine. `go test ./clients/` reads provider names and requirement rules from
+  `knowledge.json` (foundry: `runtime: dedicated`; sensitive: `infra: client`).
+- `foundry` = Helix Foundry read-only appliance for cross-source/ontology/cited
+  Q&A or a client team exploring, on `runtime: dedicated`, with `infra: client`
+  for `data_class: sensitive`; never alongside `retrieval`, never installed
+  automatically, never given write credentials. Runbook and integration
+  contract: `docs/knowledge.md`.
+- Documents without Foundry: route-then-read fallback, eval-gated ladder; no
+  separate vector DB and no in-house graph/RAG build (`docs/retrieval.md`).
+- Decide with
+  `./scripts/knowledge-pick.sh <client> [--documents|--cross-source|--client-team|--ontology]`;
+  it is read-only and surfaces requirement gaps and manifest/trigger mismatch.
 
 ## Tenancy
 

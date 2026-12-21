@@ -13,9 +13,13 @@ moves a client off the default, per `docs/client-spine.md#choosing-the-engine`:
 the contract forbids agent-written code at runtime → `dagnats`; someone else
 operates a form/dashboard, or step replay is a requirement → `windmill`; the work
 is a recurrent shell job → `dagu`. **Credential is a separate layer**: a broker
-(Nango) is added only when the credential must live outside the runtime, never
-because an engine was chosen. If the client has no manifest, run that decision
-first and write the answer down.
+(Nango) is added only when the credential must live outside the runtime (a
+non-Executor engine, several agents sharing one connection, or a policy
+ceiling/audit outside the engine), never because an engine was chosen; the
+default engine holds its own accounts. **Knowledge is a separate capability**:
+`knowledge:` in client.yaml is `none` (default), `retrieval` or `foundry`
+(`docs/knowledge.md`). If the client has no manifest, run that decision first
+and write the answer down.
 
 Q0.6: is this client on the right host? `./scripts/verify-isolation.sh <client>`
 prints what `runtime:`/`target:` actually say. Ships `shared` but the client
@@ -72,22 +76,39 @@ one row. This is what makes two runs on the same repo agree.
 | Decision | Default | The fact that moves it |
 |---|---|---|
 | Engine | `executor` | contract forbids agent-written code at runtime / needs typed tasks proven before a run → `dagnats`; someone else operates a form or dashboard, or step replay is required → `windmill`; a script-shaped recurrent shell job → level 2 `dagu` |
-| Credential layer | none (the app holds its own accounts) | several agents on one connection, a policy ceiling outside the runtime, or `data_class: sensitive` → broker (`nango`), per `docs/access-plane.md` |
+| Credential layer | none (Executor holds its own accounts) | a non-Executor engine, several agents on one connection, or a policy ceiling/audit outside the engine → broker (`nango`), per `docs/access-plane.md` |
+| Knowledge provider | `none` (answer at the source / in the engine) | documents that fit no prompt → `retrieval` (route-then-read fallback); cross-source/ontology/cited Q&A or a client team exploring + `runtime: dedicated` → `foundry` (plus `infra: client` for sensitive), which replaces `retrieval` (never both) — `docs/knowledge.md` |
 | Deployment | profile B (managed, shared) | regulation/residency, client-owned infra, noisy neighbour, per-client upgrade window → dedicated host |
 | One-off code | level 1 sandbox, zero residue | it recurs → level 2; it needs replay/UI → level 3 |
-| Answer over data | system of record via Nango | documents that don't fit one prompt → route-then-read |
+| Answer over data | system of record at the source (engine accounts; Nango only when a broker is chosen) | documents that don't fit one prompt → route-then-read (`knowledge: retrieval`); cross-source/ontology/cited Q&A + dedicated host → `knowledge: foundry` (plus `infra: client` for sensitive; replaces `retrieval`, never both; `docs/knowledge.md`) |
+| Metrics semantics | report at the source via `metrics.yaml` (external-http, engine-runs, manual) | 2+ consumers share governed metrics over a SQL source or dimensions multiply → opt-in Cube Core architecture (`docs/cube.md`), read-only role, adapter to report GET contract; never default |
 | Model call | `llm.complete` (goai) | a human watches a loop → Genkit; nobody watching → recipe |
 | Data only on a page (no API) | `read`, then capture (`mitmproxy`/`flow`) to find the endpoint | signed/challenged → browser in an engine node that can run it (Executor app, Windmill Go node); no HTTP to replay at all → not an automation (`docs/traffic-capture.md`); never a dagnats recipe (Q1.7) |
 | Library | stdlib → `go.mod` → approved capability | none of those fit → propose a new dependency, confirm, then pin |
 
 ## Q0.8 — is the ask "answer questions over our data"?
 
+**Provider slot first** (`knowledge:` in client.yaml; `docs/knowledge.md`,
+`knowledge.json`): like the credential layer, it is a capability, never an
+engine, and one provider per client. Default `none` (answer at the source or in
+the engine). Documents that fit no prompt → `knowledge: retrieval` (the
+route-then-read playbook below — the fallback). Cross-source / ontology /
+cited Q&A, or a client team that wants to explore the graph itself, on a
+**dedicated** host → `knowledge: foundry` (Helix Foundry, read-only appliance,
+never alongside `retrieval`; for `data_class: sensitive` also requires
+`infra: client`, enforced from `knowledge.json`; install/runbook in
+`docs/knowledge.md`). Decide with
+`./scripts/knowledge-pick.sh <client> [--documents|--cross-source|--client-team|--ontology]`
+(requirement gaps and manifest/trigger mismatch are reported, never auto-edited)
+and record the reason in the fieldbook.
+
 Ask in order; stop at the first branch that answers. Full playbook:
 `references/retrieval.md`, rationale `docs/retrieval.md`.
 
 1. **System of record** (CRM, ERP, ticketing, wiki with an API) → a tool call
-   through Nango: the fixed HTTP proxy in a recipe/flow. An Agent Session/MCP
-   only when an agent must choose tools (Q1.5). Do not index a stale copy.
+   at the source: the engine's own accounts (Executor dashboard) or, when a
+   broker is chosen, Nango's fixed HTTP proxy in a recipe/flow. MCP only when
+   an agent must choose tools (Q1.5). Do not index a stale copy.
 2. **A handful of pages that fit one prompt** → **CAG** (cache-augmented
    generation): long context in a stable prefix, KV cache precomputed once and
    reused, not re-read per query. Valid only while the corpus holds still —

@@ -11,6 +11,7 @@ package clients
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -1031,6 +1032,7 @@ func TestRecipeExpressions(t *testing.T) {
 // the next push, which is exactly what the layout rule promises not to do.
 func TestClientManifests(t *testing.T) {
 	knownEngines := loadEngines(t)
+	knowledgeCfg := loadKnowledgeConfig(t)
 
 	for _, dir := range clientFolders(t) {
 		name := filepath.Base(dir)
@@ -1063,6 +1065,12 @@ func TestClientManifests(t *testing.T) {
 		}
 		if runtime == "dedicated" && fields["host"] == "" {
 			t.Errorf("%s: runtime: dedicated but no target.host — set the host this client runs on", manifest)
+		}
+
+		// Knowledge is a per-client capability slot, never an engine (docs/knowledge.md).
+		// knowledge.json declares the provider names, default and requirements.
+		if msg := knowledgeViolation(fields, fields["knowledge"], knowledgeCfg); msg != "" {
+			t.Errorf("%s: %s", manifest, msg)
 		}
 
 		// Discovery mode is a declaration, not a behaviour switch: `single` is
@@ -1284,12 +1292,224 @@ func loadEngines(t *testing.T) map[string]bool {
 
 // engineNames returns the engine names sorted, for stable error messages.
 func engineNames(set map[string]bool) []string {
+	return namesOf(set)
+}
+
+// namesOf returns a set's names sorted, for stable error messages.
+func namesOf(set map[string]bool) []string {
 	names := make([]string, 0, len(set))
 	for n := range set {
 		names = append(names, n)
 	}
 	sort.Strings(names)
 	return names
+}
+
+// loadKnowledgeConfig reads knowledge.json: the machine-readable contract for
+// the per-client `knowledge:` field (docs/knowledge.md). No silent fallback — a
+// missing or malformed file, an unresolved path or a bad ref is a broken
+// contract, not a default.
+type knowledgeRequirement struct {
+	Field   string              `json:"field"`
+	Allowed []string            `json:"allowed"`
+	When    map[string][]string `json:"when"`
+}
+
+type knowledgeTrigger struct {
+	Flag     string `json:"flag"`
+	Provider string `json:"provider"`
+	Priority int    `json:"priority"`
+	Reason   string `json:"reason"`
+}
+
+type knowledgeProvider struct {
+	Summary  string                 `json:"summary"`
+	Docs     []string               `json:"docs"`
+	Skill    string                 `json:"skill"`
+	Runbook  string                 `json:"runbook"`
+	Requires []knowledgeRequirement `json:"requires"`
+}
+
+type knowledgeConfig struct {
+	Default         string                       `json:"default"`
+	ManifestField   string                       `json:"manifest_field"`
+	Docs            string                       `json:"docs"`
+	Picker          string                       `json:"picker"`
+	NoTriggerReason string                       `json:"no_trigger_reason"`
+	Providers       map[string]knowledgeProvider `json:"providers"`
+	Triggers        map[string]knowledgeTrigger  `json:"triggers"`
+}
+
+func loadKnowledgeConfig(t *testing.T) knowledgeConfig {
+	t.Helper()
+	raw, err := os.ReadFile("../knowledge.json")
+	if err != nil {
+		t.Fatalf("knowledge.json: %v", err)
+		return knowledgeConfig{}
+	}
+	var cfg knowledgeConfig
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatalf("knowledge.json: %v", err)
+		return knowledgeConfig{}
+	}
+	if len(cfg.Providers) == 0 {
+		t.Fatal("knowledge.json: no providers defined")
+	}
+	if cfg.Default == "" {
+		t.Fatal("knowledge.json: no default provider")
+	}
+	if _, ok := cfg.Providers[cfg.Default]; !ok {
+		t.Errorf("knowledge.json: default %q is not a defined provider", cfg.Default)
+	}
+	if cfg.ManifestField == "" || cfg.Docs == "" || cfg.Picker == "" {
+		t.Fatal("knowledge.json: manifest_field, docs and picker are required")
+	}
+	checkKnowledgeRef(t, cfg.Docs)
+	checkKnowledgeRef(t, cfg.Picker)
+	for name, p := range cfg.Providers {
+		for _, ref := range append(append([]string{}, p.Docs...), p.Skill, p.Runbook) {
+			if ref != "" {
+				checkKnowledgeRef(t, ref)
+			}
+		}
+		for _, req := range p.Requires {
+			if req.Field == "" || len(req.Allowed) == 0 {
+				t.Errorf("knowledge.json: provider %s has an incomplete requirement", name)
+			}
+			for k, vals := range req.When {
+				if k == "" || len(vals) == 0 {
+					t.Errorf("knowledge.json: provider %s has an incomplete when condition", name)
+				}
+			}
+		}
+	}
+	for name, tr := range cfg.Triggers {
+		if !strings.HasPrefix(tr.Flag, "--") {
+			t.Errorf("knowledge.json: trigger %s has invalid flag %q", name, tr.Flag)
+		}
+		if _, ok := cfg.Providers[tr.Provider]; !ok {
+			t.Errorf("knowledge.json: trigger %s points at unknown provider %q", name, tr.Provider)
+		}
+	}
+	return cfg
+}
+
+func checkKnowledgeRef(t *testing.T, ref string) {
+	t.Helper()
+	path, anchor, _ := strings.Cut(ref, "#")
+	full := filepath.Join("..", path)
+	if _, err := os.Stat(full); err != nil {
+		t.Errorf("knowledge.json: referenced path %q does not exist", path)
+		return
+	}
+	if anchor == "" {
+		return
+	}
+	raw, err := os.ReadFile(full)
+	if err != nil {
+		t.Errorf("knowledge.json: cannot read %q: %v", path, err)
+		return
+	}
+	norm := func(s string) string {
+		s = regexp.MustCompile(`[^a-z0-9]+`).ReplaceAllString(strings.ToLower(s), "-")
+		return strings.Trim(s, "-")
+	}
+	for _, line := range strings.Split(string(raw), "\n") {
+		if strings.HasPrefix(line, "## ") && norm(strings.TrimPrefix(line, "## ")) == anchor {
+			return
+		}
+	}
+	t.Errorf("knowledge.json: anchor #%s not found in %q", anchor, path)
+}
+
+// knowledgeViolation is the manifest gate for the knowledge slot; empty means valid.
+func knowledgeViolation(fields map[string]string, knowledge string, cfg knowledgeConfig) string {
+	if knowledge == "" {
+		knowledge = cfg.Default
+	}
+	p, ok := cfg.Providers[knowledge]
+	if !ok {
+		names := make([]string, 0, len(cfg.Providers))
+		for n := range cfg.Providers {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		return fmt.Sprintf("knowledge: %q is not a knowledge provider (knowledge.json: %s) — docs/knowledge.md",
+			knowledge, strings.Join(names, "|"))
+	}
+	for _, req := range p.Requires {
+		if !knowledgeWhenMatches(req.When, fields) || knowledgeAllowed(req.Allowed, fields[req.Field]) {
+			continue
+		}
+		when := ""
+		if len(req.When) > 0 {
+			keys := make([]string, 0, len(req.When))
+			for k := range req.When {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			parts := make([]string, 0, len(keys))
+			for _, k := range keys {
+				parts = append(parts, fmt.Sprintf("%s in %s", k, strings.Join(req.When[k], "|")))
+			}
+			when = fmt.Sprintf(" (when %s)", strings.Join(parts, ", "))
+		}
+		return fmt.Sprintf("knowledge: %s requires %s in [%s]%s — docs/knowledge.md",
+			knowledge, req.Field, strings.Join(req.Allowed, "|"), when)
+	}
+	return ""
+}
+
+func knowledgeWhenMatches(when map[string][]string, fields map[string]string) bool {
+	for k, allowed := range when {
+		if !knowledgeAllowed(allowed, fields[k]) {
+			return false
+		}
+	}
+	return true
+}
+
+func knowledgeAllowed(allowed []string, value string) bool {
+	for _, a := range allowed {
+		if value == a {
+			return true
+		}
+	}
+	return false
+}
+
+func TestKnowledgeGate(t *testing.T) {
+	cfg := loadKnowledgeConfig(t)
+	for _, tc := range []struct {
+		name      string
+		fields    map[string]string
+		knowledge string
+		wantErr   string
+	}{
+		{"missing uses default", map[string]string{"runtime": "shared"}, "", ""},
+		{"none allowed", map[string]string{"runtime": "shared"}, "none", ""},
+		{"retrieval on shared", map[string]string{"runtime": "shared"}, "retrieval", ""},
+		{"foundry on dedicated", map[string]string{"runtime": "dedicated"}, "foundry", ""},
+		{"foundry on shared", map[string]string{"runtime": "shared"}, "foundry", "requires runtime"},
+		{"sensitive foundry no infra", map[string]string{"runtime": "dedicated", "data_class": "sensitive"}, "foundry", "requires infra"},
+		{"sensitive foundry client infra", map[string]string{"runtime": "dedicated", "data_class": "sensitive", "infra": "client"}, "foundry", ""},
+		{"sensitive foundry shared still fails", map[string]string{"runtime": "shared", "data_class": "sensitive", "infra": "client"}, "foundry", "requires runtime"},
+		{"normal foundry no infra", map[string]string{"runtime": "dedicated", "data_class": "normal"}, "foundry", ""},
+		{"unknown provider", map[string]string{"runtime": "shared"}, "graphrag", "is not a knowledge provider"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := knowledgeViolation(tc.fields, tc.knowledge, cfg)
+			if tc.wantErr == "" {
+				if got != "" {
+					t.Fatalf("unexpected violation: %s", got)
+				}
+				return
+			}
+			if !strings.Contains(got, tc.wantErr) {
+				t.Fatalf("violation %q does not contain %q", got, tc.wantErr)
+			}
+		})
+	}
 }
 
 // parseManifest reads the tiny flat `key: value` subset of YAML that

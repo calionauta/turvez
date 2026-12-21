@@ -4,10 +4,10 @@
 **which piece** provides it, and — more usefully — when a piece is not worth
 installing.
 
-None of these is an engine. Each one sits in front of the client's Windmill /
-dagnats / Dagu run, or beside it as the credential and tool layer. Adding one
-never relocates the source of truth away from git, and never becomes a second
-orchestrator.
+None of these is an engine. Each one sits around the client's engine — Executor
+by default; Windmill / dagnats / Dagu by exception — as a credential, tool,
+model, knowledge or metrics layer. Adding one never relocates the source of truth away
+from git, and never becomes a second orchestrator.
 
 Two rules keep this list honest:
 
@@ -20,29 +20,41 @@ Two rules keep this list honest:
 
 Facts below were read at the source (vendor docs, licence files, repo) on
 2026-11-07. Re-read them before buying; licence and self-host terms move. The
-OpenConnector row and its substitution note were read on 2026-11-20.
+OpenConnector row and its substitution note were read on 2026-11-20. Executor,
+Helix Foundry and OpenFoundry were re-read on 2026-12-21; the latest Executor
+release then was 2.0.0-beta.96 (this repo pins beta.80).
 
 ## The table
 
 | Tool | Licence | What it actually is | What it does not do | Enters when |
 | --- | --- | --- | --- | --- |
-| **Nango** | Elastic 2.0 (not OSI) | OAuth broker: 1,000+ provider configs, token refresh with a distributed lock, HTTP proxy, Connect UI, Agent Sessions (an MCP endpoint per tenant) | Model routing; it is not an LLM gateway | A client has OAuth providers, or its agents call tools. **Today's default**, already in `docs/nango.md` |
+| **Nango** | Elastic 2.0 (not OSI) | OAuth broker: 1,000+ provider configs, token refresh with a distributed lock, HTTP proxy, Connect UI, Agent Sessions (an MCP endpoint per tenant) | Model routing; it is not an LLM gateway | The credential must live outside the engine's accounts: a non-Executor engine, several agents on one connection, a policy ceiling/audit outside the engine, or the 1,000+ prebuilt configs. Already in `docs/nango.md` when chosen |
 | **Corsair** | Apache-2.0 | TypeScript broker: ~300 provider plugins, REST-first SDK, multi-tenancy, per-tool permissions with approval, signed webhooks | Guarantee a documented refresh lock; its OAuth consent flow runs through the vendor's Hub | The ELv2 terms block a use, and a Node sidecar is acceptable. Closest drop-in for the Nango *role* |
 | **OpenConnector** | OpenConnector License: Apache-2.0 plus a hosted-service clause (releases ≤ v1.9.4 are plain Apache-2.0) | Connector gateway for agents: curated catalog (1,756 provider directories, 1,654 with a proxy executor), API key / OAuth2 / custom credentials encrypted with AES-256-GCM and refreshed automatically, an embedded OAuth 2.1 authorization server (DCR, PKCE S256) for remote MCP, runtime tokens granting actions, proxies and connections independently, redacted run logs with idempotent replay, one binary on SQLite or Postgres, Helm with NetworkPolicy/HPA/PDB | Proxy an **arbitrary** endpoint: `/v1/proxy/:service` accepts a relative path only, enforces a 30 s budget, and returns `proxy_not_supported` when the provider ships no executor. It is a tool surface, not a URL broker | A client's agents need a **policy-scoped tool surface** more than a URL proxy, and the three tests in the substitution note pass |
 | **ACI.dev** | Apache-2.0 | Python tool-calling platform: 600+ tools, per-user OAuth, natural-language permission boundaries, tool-use logging, and a **unified MCP server** (separate `aci-mcp` repo) plus a dev portal | Proxy arbitrary HTTP for a recipe — it executes *its* tools, not your URL; and it is not a workflow engine | The access plane wants a ready 600-tool catalog and an MCP surface, and running Python + Postgres/pgvector + portal is acceptable |
 | **agentgateway** | Apache-2.0 | MCP/A2A data plane: CEL policy, credential injection on egress (CB4A model A), guardrails, OTel | OAuth consent and refresh — it injects from a vault, it does not obtain grants | **We host MCP servers ourselves** and need per-call policy plus injection |
-| **Executor** | MIT | Agent-first app host: MCP gateway, "accounts" per app, tool approvals, 1 container + embedded Postgres | Stay out of the source of truth; durable workflows are only partly documented | Never as a broker. Only if we accept it as an app host beside the spine |
+| **Helix Foundry** | Apache-2.0 | Read-only knowledge companion (0.1.x; Go + Next.js): inbound sync/connectors, ontology agent, graph load, Explorer/Analyst with citations, MCP, RBAC; 6+ services incl. MySQL + HelixDB + object store (+ optional Ollama) | Not the engine (no actions/approvals); not a document-only index; single-owner local install by default; multi-user/RBAC needs its cloud or own-cloud/on-prem path — confirm before promising | Cross-source/ontology/cited Q&A or a client team exploring the graph itself, on `runtime: dedicated` (sensitive in the client perimeter); one provider per client — `knowledge: foundry`, `docs/knowledge.md`. Never automatic/default |
+| **OpenFoundry** (`Shamdon/openfoundry`) | AGPL-3.0-only | Stale fork of `u485349-coder/OpenFoundry`: 42 Go microservices + React, Kubernetes/Helm/ArgoCD; README points at `openfoundry/openfoundry-go` (404); last commit 2026-05-13 | A lean dependency: heavy, stale, AGPL, production hardening unfinished | **Rejected** — upstream watch only; never a client dependency (`docs/knowledge.md`) |
+| **Executor** | MIT | **Default engine** since 2.0: per-app/user accounts, secrets + OAuth2 providers, host allowlist + request placement, `provider.many()` + `accountRouter`, per-tool approvals, durable workflows, one MCP endpoint with scoped OAuth connections; 1 container + embedded DB; upstream 2.0.0-beta.96 (2026-12-21; repo pins beta.80) | Stay out of the source of truth; not a broker for a non-Executor engine; no 1,000+ prebuilt provider configs | Already the default engine (`engines.json`) — its own accounts are the default; a broker only for the triggers in `docs/access-plane.md` |
 | **Bifrost** | Apache-2.0 | LLM gateway: provider unification, failover, semantic cache, virtual keys and budgets | SaaS credentials; it is the model path, not the tool path | The LLM key is **ours** (resale/budget per end user) or failover has an SLA |
+| **Cube Core** | Apache-2.0 default (repo dual Apache-2.0/MIT) | Headless metrics semantic layer (`v1.8.45`, verified 2026-12-21): metrics/dimensions/joins/access rules as code; SQL/REST/GraphQL; pre-aggregation cache (Cube Store); self-host API + refresh worker + Cube Store; commercial Cube adds dashboards/MCP/agents | Not an engine or tool broker; not document RAG/ontology (`docs/knowledge.md`); no built-in knowledge answers; self-host has no verified native read-only MCP; REST is POST + JWT while `metrics-report.py` needs a GET adapter | A client has a SQL source and governed metrics shared across 2+ consumers (BI/apps/agents) or many dimensions; opt-in per client, read-only DB role, model in `clients/<c>/semantic/`, adapter for `metrics-report.py` — `docs/cube.md`. Never default |
 | **OpenBao** | MPL-2.0 | Secrets service: KV, dynamic DB credentials, PKI, audit devices, leases | At-rest encryption for a repo; it is stateful and must be unsealed | 3+ operators touching client secrets, a regulated client demanding an access audit trail, or agentgateway's vault |
 | **Agent Substrate** (substrate) | Apache-2.0 | A Kubernetes runtime for *untrusted agent processes*: gVisor or Cloud Hypervisor per actor, SPIFFE identity, default-deny egress with a credential-injecting gateway, and snapshot/resume so mostly-idle actors multiplex 10-30× onto a small pool | Host durable workflows (it has no scheduler, retries, approvals or run history — that is the engine); run our own trusted Go binaries (it refuses plain containers by design); replace a broker or a vault | We host **third-party or model-written code** that must be isolated per client — not for running `cmd/worker`, the Windmill worker, or the engine itself |
 | **GoAI** | dependency | The only model path: one Go interface over providers, in-process | Anything above a single call — no queue, no budget | Never a decision: it is already the transport behind `llm.complete` |
 
-## Why the answer today is "Nango, and nothing new"
+## Why the answer today is "Executor's own accounts, and nothing new"
 
-- **The role is already filled.** `docs/nango.md` is the contract: provider
-  config, `Connection-Id = <client>`, HTTP proxy, and Agent Sessions for the
-  access plane. A second broker would duplicate the same role against the same
-  connections.
+- **The default engine's accounts fill the role.** Executor 2.0 (upstream
+  beta.96, 2026-12-21; repo pins beta.80) has provider secrets + OAuth2,
+  user/app accounts, `provider.many()` + `accountRouter`, host allowlist +
+  request placement, per-tool approvals, and MCP endpoints with scoped OAuth
+  connections. For an Executor client a broker is a second service holding the
+  same tokens for no added control.
+- **A broker is a trigger, not a default.** Choose Nango when the engine is not
+  Executor, the credential must live in a store separate from execution, several
+  agents share one connection under a policy ceiling/audit outside the engine,
+  or the 1,000+ prebuilt provider configs materially shorten onboarding
+  (`docs/access-plane.md`, `docs/nango.md`).
 - **The client owns the LLM key.** That deletes three quarters of Bifrost's
   value (virtual keys, per-client budget, billing) and leaves provider
   unification, which GoAI already does in-process.
@@ -52,6 +64,16 @@ OpenConnector row and its substitution note were read on 2026-11-20.
 - **A vault would add a failure domain.** `internal/secret/age.go` decrypts at
   worker start and never asks again. OpenBao sealed means every automation of
   every client stops, to solve audit and dynamic credentials we do not yet need.
+- **Knowledge is a capability, not another engine.** Documents → route-then-read
+  (`knowledge: retrieval`); cross-source/ontology/cited Q&A or a client team
+  exploring, on a dedicated host → `knowledge: foundry` (Helix Foundry read-only
+  appliance; install/runbook and contract in `docs/knowledge.md`). One provider
+  per client. OpenFoundry is rejected: stale fork, AGPL, 404 upstream link.
+- **Cube Core is a metrics layer, not a knowledge provider.** It enters only
+  when governed SQL metrics are shared by 2+ consumers (BI/apps/agents) or the
+  model has many dimensions; the model lives in `clients/<c>/semantic/`, DB
+  access is read-only, and `metrics-report.py` needs a thin GET adapter to
+  Cube's POST load API (`docs/cube.md`). Not installed or scaffolded by default.
 
 ## Four substitutions worth knowing
 
@@ -180,17 +202,21 @@ one Postgres. A benchmark for the wrong workload is not evidence.
 ## Adoption order if the product grows
 
 ```
-age (have)  →  Nango per client (have)  →  grants + audit (P2)
+age (have)  →  Executor native accounts (default engine)
+            →  Nango per client (trigger only)  →  grants + audit (P2)
             →  adapter when a second backend exists (P3)
             →  agentgateway, only with self-hosted MCP servers
             →  OpenBao, only with an operator team or a regulated client
+            →  Helix Foundry, only via knowledge: foundry (docs/knowledge.md)
+            →  Cube Core, only for shared SQL metrics (docs/cube.md)
 ```
 
 Bifrost is not on the path: it appears only if the LLM key becomes ours.
-Executor is not on the path: it is a different product shape (an app host), not
-a layer of this one. Substrate is not on the path either: it enters **below**
-the access plane and only when we host code we did not write — a sandbox is not
-a scheduler, and a gateway is not a broker.
+Executor is where a client starts, not an add-on: its native accounts mean a
+broker is not the next step by reflex. Substrate is not on the path either: it
+enters **below** the access plane and only when we host code we did not write —
+a sandbox is not a scheduler, and a gateway is not a broker. Helix Foundry and
+OpenFoundry are evaluated in `docs/knowledge.md` (the latter rejected).
 
 ## The test for any future addition
 

@@ -79,7 +79,7 @@ detail files when a step actually fails or the client is unusual.
 
 ```bash
 export TURVEZ_CHECKOUT=~/Development/turvez TURVEZ_OPS_DIR=$PWD
-$TURVEZ_CHECKOUT/scripts/new-client.sh <client>        # scaffolds Windmill (default)
+$TURVEZ_CHECKOUT/scripts/new-client.sh <client>        # scaffolds the client manifest (default engine: executor)
 # ... write flows under clients/<client>/automation/windmill/<flow>/
 $TURVEZ_CHECKOUT/scripts/validate.sh                   # lint + contract + isolation
 OPS=$PWD; cd $TURVEZ_CHECKOUT && WORKFLOWS_DIR=$OPS/clients go test ./clients/
@@ -140,7 +140,7 @@ Validate from the template checkout (go needs its module context):
 
 ```bash
 export TURVEZ_CHECKOUT=~/Development/turvez TURVEZ_OPS_DIR=$PWD
-$TURVEZ_CHECKOUT/scripts/new-client.sh <client>              # Windmill (default)
+$TURVEZ_CHECKOUT/scripts/new-client.sh <client>              # default engine: executor
 $TURVEZ_CHECKOUT/scripts/new-client.sh <client> --engine=dagnats  # exception
 OPS=$PWD; cd $TURVEZ_CHECKOUT && WORKFLOWS_DIR=$OPS/clients go test ./clients/
 ./scripts/verify-isolation.sh                                # where does each client run?

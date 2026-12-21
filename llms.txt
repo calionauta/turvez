@@ -61,10 +61,11 @@ Which reference fires is decided by the question, not by the installer:
 - Cloud/self-hosted remotes per client: docs/cloud-remotes.md
   (`scripts/connect-remotes.sh --client <slug>`; Windmill and Nango are answered
   separately, secrets land in `~/.secrets` and are validated read-only)
-- Which tool/broker/gateway to add and when: docs/tooling.md (Nango, Corsair,
-  ACI.dev, agentgateway, Executor, Bifrost, OpenBao, Agent Substrate — trigger
-  per tool). Substrate is a sandbox runtime, not a scheduler: it is NOT how you
-  run one turvez per client (see "Substrate: read closely…")
+- Which tool/broker/gateway/companion to add and when: docs/tooling.md (Nango,
+  Corsair, ACI.dev, agentgateway, Helix Foundry, OpenFoundry, Cube Core, Bifrost,
+  OpenBao, Agent Substrate — trigger per tool). Substrate is a sandbox runtime, not a
+  scheduler: it is NOT how you run one turvez per client (see "Substrate: read
+  closely…")
 - First run, in order, with the known traps: docs/first-run.md
 - Flows as diagrams plus the format map: docs/workflows.md
 - Client spine, engine-agnostic layout and migrations: docs/client-spine.md
@@ -107,9 +108,22 @@ Which reference fires is decided by the question, not by the installer:
   dagnats (contract forbids agent-written code at runtime), Windmill (someone else
   operates a form/dashboard) — skills/turvez/references/windmill.md
   + docs/script-execution.md + `./scripts/check-windmill.sh`.
-- Credentials are a layer, not an engine: the default app holds its own accounts;
-  a broker (docs/nango.md, docs/access-plane.md) is added only when the credential
-  must live outside the runtime.
+- Credentials are a layer, not an engine: the default app holds its own accounts
+  (secrets + OAuth2, user/app accounts, provider.many/accountRouter, host allowlist
+  + request placement, per-tool approvals, MCP endpoints with scoped OAuth
+  connections; Executor 2.0, upstream beta.96 checked 2026-12-21); a broker
+  (docs/nango.md, docs/access-plane.md) is added only when the credential must
+  live outside the runtime (non-Executor engine, several agents on one connection,
+  or a separate policy ceiling/audit), or the 1,000+ provider catalog matters.
+- **Knowledge is a capability, not an engine** (`docs/knowledge.md`): one
+  provider per client via `knowledge:` in `client.yaml` (default `none`).
+  Documents not fitting one prompt → `knowledge: retrieval` (route-then-read
+  fallback, docs/retrieval.md). Cross-source/ontology/cited Q&A or a client team
+  exploring the data + `runtime: dedicated` → `knowledge: foundry` (Helix
+  Foundry read-only appliance; sensitive stays in the client perimeter; never
+  installed automatically). Decide with
+  `./scripts/knowledge-pick.sh <client> [--documents|--cross-source|--ontology]`;
+  machine contract `knowledge.json`, gate `go test ./clients/`.
 - **Genkit is a capability, not an engine** (`docs/genkit.md`): a
   human-watched agent loop runs as a Genkit flow in a Go service, goai stays
   the only model path, tools go through Nango, and anything durable is a run
@@ -133,14 +147,30 @@ Which reference fires is decided by the question, not by the installer:
   what to propose instead. Gate: `./scripts/test-decisions.sh`
   (capability-traffic).
 - Answering questions over client data: docs/retrieval.md — split documents
-  (route-then-read: 2026 default is lexical for identifiers and hybrid BM25 + small
-  dense + RRF + optional rerank of units for natural language; glossary expansion;
-  routing unit = chunk that remembers its parent section/chapter; reading unit =
-  parent, not chunk or whole chapter; hard token budget + candidate cap +
-  calibrated refusal; rewrite is not a default rung — 0 or 1 cached rewrites unless
-  the eval justifies it; vectors only behind an eval, inside Bleve) from systems of
-  record (Nango proxy; Agent Sessions MCP only for an agent that chooses tools).
+  (route-then-read: entry rung is lexical for identifiers + glossary; hybrid BM25
+  + small dense + RRF + optional rerank of units for natural language is the
+  ceiling once the eval justifies each rung; routing unit = chunk that remembers
+  its parent section/chapter; reading unit = parent, not chunk or whole chapter;
+  hard token budget + candidate cap + calibrated refusal; rewrite is not a
+  default rung — 0 or 1 cached rewrites unless the eval justifies it; vectors
+  only behind an eval, inside Bleve) from systems of record (called at the
+  source with the engine's own accounts; Nango proxy only when a broker is chosen).
   Agent playbook: skills/turvez/references/retrieval.md
+- Knowledge companion: docs/knowledge.md + knowledge.json — `knowledge:` in
+  client.yaml is `none` (default) | `retrieval` (the document fallback above) |
+  `foundry` (Helix Foundry read-only appliance: cross-source/ontology/cited Q&A
+  or a client team exploring; requires runtime: dedicated, and `infra: client`
+  for sensitive — both enforced from knowledge.json; never the engine).
+  OpenFoundry (Shamdon fork) is rejected: stale, AGPL, 404 upstream. Picker:
+  ./scripts/knowledge-pick.sh <client> [--documents|--cross-source|--client-team|--ontology]
+  (read-only; reports requirement gaps and manifest/trigger mismatch).
+- Metrics semantic layer (opt-in, not installed): docs/cube.md — Cube Core for
+  SQL sources when 2+ consumers share governed metrics or dimensions multiply;
+  model in clients/<c>/semantic/, DB read-only role, internal-only API/SQL,
+  Cube Store backup; metrics-report.py needs a thin GET ?metrica adapter to
+  POST /cubejs-api/v1/load + JWT (returns {"valor": number}); no engine role,
+  no document RAG/ontology, read-only agent tool via access plane. Commercial
+  Cube dashboards/MCP/model-edit are not Core and not exposed to agents.
 - Language policy: docs/language-policy.md — **script nodes are Go** in both
   engines. TypeScript/Python only for a Windmill WAC orchestrator that
   dispatches to Go scripts with `taskScript()`/`taskFlow()`. Gate:
@@ -179,6 +209,9 @@ which is why it is here and not in a doc you have to remember to open.
   source of truth, dagnats KV is a deployment target. New clients default to
   and `engine:` records it (docs/client-spine.md#choosing-the-engine).
 - A client runs exactly one engine; `clients/<client>/client.yaml` decides.
+- One knowledge provider per client (`knowledge:` none|retrieval|foundry, default
+  none); it is a capability, never an engine, and foundry requires
+  `runtime: dedicated` (knowledge.json, docs/knowledge.md).
 - Workflow names are `<client><separator><wf>`; the separator and the name
   regex live in `naming.json` (single source of truth). Change them there,
   then `scripts/rename-workflows.sh --apply`.
@@ -187,13 +220,15 @@ which is why it is here and not in a doc you have to remember to open.
 - Script nodes are Go in both engines; TypeScript/Python only for a Windmill
   WAC orchestrator that dispatches to Go scripts with `taskScript()`/`taskFlow()`
   (`docs/language-policy.md`, gate `./scripts/lint-scripts.sh`).
-- Client SaaS keys/OAuth: authorise in Nango, never paste the value.
+- Client SaaS keys/OAuth: authorise in the engine's own Accounts (Executor
+  default) or in Nango only when a broker is chosen; never paste the value.
   `./scripts/nango-connect.sh <client> --provider <slug> --link --open` prints a
   30-minute link and the exact names; `clients/credentials_test.go` rejects a
   provider token in `env/` and a `Connection-Id` that is not the client, unless
   the id is recorded in `clients/<client>/nango/connections.json` (Connect UI
   assigns its own id — `docs/nango.md`).
-- "RAG" is not a dependency: documents get a Go lexical index and an eval;
-  tool data is called at its source. Nango MCP is for agent tool discovery,
-  not for documents (`docs/retrieval.md`).
+- "RAG" is not a dependency: documents get a Go lexical index and an eval
+  (`knowledge: retrieval`), or the opt-in Foundry companion when the trigger
+  fits (`docs/knowledge.md`); tool data is called at its source. Broker MCP is
+  for agent tool discovery, not for documents.
 - New Go handler = last resort + tests + human review; no script exec.

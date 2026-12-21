@@ -27,7 +27,10 @@ fails when the manifest and the populated `automation/` directory disagree
 
 ## 2. Build, run, observe — per engine
 
-### Windmill (default)
+### Windmill (exception engine)
+
+Windmill is an exception engine (the default is Executor — `docs/client-spine.md`);
+the flow below applies to `engine: windmill` clients.
 
 ```mermaid
 flowchart LR

@@ -537,3 +537,5 @@ DAGUEOF
     echo "  evals: $EV"
     ;;
 esac
+echo "  knowledge: none (default). If the ask is documents or cross-source Q&A, read docs/knowledge.md and run:"
+echo "             ./scripts/knowledge-pick.sh $CLIENT [--documents|--cross-source|--ontology] --json"

@@ -17,15 +17,16 @@ the skill and CI read the manifest; they never guess the engine from a path.
 ```yaml
 # clients/acme/client.yaml
 client: acme
-engine: windmill          # dagnats | windmill | dagu
+engine: executor          # executor | dagnats | windmill | dagu
 runtime: shared           # shared | dedicated
 target:
-  base_url: https://app.windmill.dev
-  workspace: acme
+  host: shared-host       # dedicated: acme.internal (ssh target)
+  # windmill: base_url: https://app.windmill.dev  workspace: acme
   # dagnats: nats_url: nats://...   api_url: http://...
-  # dedicated: host: acme.internal  (ssh target; same repo, different deploy)
 data_class: normal        # normal | sensitive
+infra: operator           # operator | client (client perimeter)
 owner: operator@example.com
+knowledge: none           # none | retrieval | foundry (docs/knowledge.md)
 ```
 
 ## Layout
@@ -79,13 +80,23 @@ questions, and only the first one picking an engine excludes the others.
 | **Execution** | Does the client need a **form, dashboard or app someone other than us operates**, or is step-level replay of a pipeline a stated requirement? | **windmill** |
 | **Execution** | Is the work **script-shaped and recurrent on the host** — backup, rsync, SSH, prune — with no LLM, no approval and no UI? | **dagu** (level 2) |
 | **Execution** | None of the above | **executor** (default) |
-| **Credential** | Must credentials live in a **broker separate from execution**: several agents sharing one connection, a policy ceiling enforced outside the runtime, or `data_class: sensitive` requiring the credential on the client's own infrastructure? | **nango** |
+| **Credential** | Must credentials live in a **broker separate from execution** — a non-Executor engine, several agents sharing one connection, or a policy ceiling/audit enforced outside the runtime? (Executor's own accounts cover the default; `data_class: sensitive` moves the runtime to the client's perimeter.) | **nango** |
+| **Knowledge** | Docs that fit no prompt, a cross-source/ontology/cited Q&A need, or a client team that explores the data itself — on a **dedicated** host? (Sensitive + foundry also needs `infra: client`.) | **retrieval** / **foundry** (one provider only; `docs/knowledge.md`) |
 
 **Credential is a layer, never an engine.** `credential_layers` in
 `engines.json` declares it so the distinction is machine-readable instead of
 prose. A client whose credentials live in a broker still runs on an execution
 engine; the default is deliberately absent from that list because it holds
 accounts itself, which is why a fresh client needs no broker at all.
+
+**Knowledge is a capability, never an engine.** `knowledge:` in `client.yaml`
+(`knowledge.json`, default `none`) picks one provider per client: `retrieval`
+(route-then-read over its documents — the fallback, `docs/retrieval.md`) or
+`foundry` (Helix Foundry read-only companion for cross-source/ontology/cited
+Q&A or a client team exploring; requires `runtime: dedicated`, and for
+`data_class: sensitive` requires `infra: client`; never both).
+`go test ./clients/` reads `knowledge.json` and enforces the provider name and
+the requirement rules.
 
 **What stopped being a criterion.** Three questions used to send a client to
 dagnats and no longer do, because the default now wins on the same ground:

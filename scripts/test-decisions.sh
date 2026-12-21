@@ -248,6 +248,92 @@ for f in docs/retrieval.md skills/turvez/references/retrieval.md docs/workflows.
   else ok; fi
 done
 
+# --- knowledge-companion --------------------------------------------------
+# One provider per client, default none; Foundry is an opt-in appliance on a
+# dedicated host, never an engine, and cannot be silently installed.
+need_file knowledge.json "machine-readable knowledge provider list"
+need_file docs/knowledge.md "knowledge companion boundary and runbook"
+need_file scripts/knowledge-pick.sh "recommends the client's knowledge provider"
+if [ ! -x "$ROOT/scripts/knowledge-pick.sh" ]; then
+  bad "scripts/knowledge-pick.sh is not executable"
+else ok; fi
+need_text knowledge.json '"default": "none"' "knowledge default is none"
+need_text knowledge.json '"foundry"' "Foundry is declared as a provider"
+need_text knowledge.json '"requires"' "Foundry's runtime floor is declared"
+need_text knowledge.json '"manifest_field": "knowledge"' "the manifest field is declared"
+need_text knowledge.json '"triggers"' "triggers live in the machine-readable contract"
+need_text knowledge.json '"infra"' "the sensitive client-perimeter rule is declared"
+need_text docs/README.md '`knowledge.md`' "the doc index routes to the knowledge guide"
+need_text README.md 'docs/knowledge.md' "the README routes to the knowledge guide"
+need_text llms.txt 'docs/knowledge.md' "llms.txt routes to the knowledge guide"
+need_text docs/knowledge.md '## When the companion earns a place' "the router finds the knowledge trigger section"
+need_text docs/knowledge.md '## Installation and runbook' "the knowledge runbook is present"
+need_text docs/knowledge.md 'OpenFoundry' "the rejected fork is recorded"
+need_text docs/client-spine.md 'knowledge: none' "the manifest template names knowledge"
+need_text clients/_template/client.yaml 'knowledge: none' "fresh clients declare knowledge: none"
+need_text clients/_template/client.yaml 'infra: operator' "fresh clients declare infra ownership"
+need_text docs/knowledge.md 'infra: client' "knowledge guide states the sensitive perimeter flag"
+need_text docs/client-spine.md 'infra: client' "client spine states the sensitive perimeter flag"
+need_text skills/turvez/references/decision-tree.md 'docs/knowledge.md' "the tree routes knowledge to its doc"
+need_text skills/turvez/SKILL.md 'knowledge.json' "the skill names the machine-readable slot"
+out="$(cd "$ROOT" && TURVEZ_OPS_DIR="$ROOT" ./scripts/knowledge-pick.sh example-client --documents --json)"
+case "$out" in *'"recommended": "retrieval"'*) ok;; *) bad "knowledge-pick --documents should recommend retrieval";; esac
+out="$(cd "$ROOT" && TURVEZ_OPS_DIR="$ROOT" ./scripts/knowledge-pick.sh example-client --ontology --json)"
+case "$out" in *'"recommended": "foundry"'*) ok;; *) bad "knowledge-pick --ontology should recommend foundry";; esac
+# example-client is shared, so foundry must ask for a dedicated host first.
+case "$out" in *'"requires_dedicated": true'*) ok;; *) bad "knowledge-pick should flag the dedicated floor";; esac
+out="$(cd "$ROOT" && TURVEZ_OPS_DIR="$ROOT" ./scripts/knowledge-pick.sh example-client --json)"
+case "$out" in *'"recommended": "none"'*) ok;; *) bad "knowledge-pick without signals should recommend none";; esac
+
+# Policy is data-driven: requirements and triggers come from knowledge.json.
+TMPK="$(mktemp -d)"
+trap 'rm -rf "$TMPK"' EXIT
+mkdir -p "$TMPK/clients/acme" "$TMPK/clients/bad"
+cat > "$TMPK/clients/acme/client.yaml" <<'YAML'
+client: acme
+engine: executor
+runtime: dedicated
+data_class: sensitive
+knowledge: foundry
+YAML
+out="$(cd "$ROOT" && TURVEZ_OPS_DIR="$TMPK" ./scripts/knowledge-pick.sh acme --json)"
+case "$out" in *'"requirements_met": false'*) ok;; *) bad "sensitive foundry without infra should report unmet requirements";; esac
+printf 'infra: client\n' >> "$TMPK/clients/acme/client.yaml"
+out="$(cd "$ROOT" && TURVEZ_OPS_DIR="$TMPK" ./scripts/knowledge-pick.sh acme --json)"
+case "$out" in *'"requirements_met": true'*) ok;; *) bad "sensitive foundry with infra: client should meet requirements";; esac
+sed -i 's/knowledge: foundry/knowledge: retrieval/' "$TMPK/clients/acme/client.yaml"
+out="$(cd "$ROOT" && TURVEZ_OPS_DIR="$TMPK" ./scripts/knowledge-pick.sh acme --ontology --json)"
+case "$out" in *'"declared_mismatch": true'*) ok;; *) bad "declared retrieval with ontology trigger should report mismatch";; esac
+cat > "$TMPK/clients/bad/client.yaml" <<'YAML'
+client: bad
+engine: executor
+runtime: shared
+knowledge: graphrag
+YAML
+if (cd "$ROOT" && TURVEZ_OPS_DIR="$TMPK" ./scripts/knowledge-pick.sh bad --json) >/dev/null 2>&1; then
+  bad "knowledge-pick should reject an unknown provider"
+else
+  ok
+fi
+
+# --- cube-semantic-layer ----------------------------------------------------
+need_file docs/cube.md "Cube Core opt-in metrics architecture guide"
+need_text docs/README.md '`cube.md`' "docs index routes Cube architecture"
+need_text docs/tooling.md 'Cube Core' "tooling evaluates Cube Core"
+need_text docs/tooling.md 'docs/cube.md' "tooling points to Cube integration guide"
+need_text README.md 'docs/cube.md' "README routes Cube architecture"
+need_text llms.txt 'docs/cube.md' "llms index routes Cube architecture"
+need_text docs/eval-strategies.md 'docs/cube.md' "eval/metrics doc points to Cube guide"
+need_text docs/cube.md 'POST /cubejs-api/v1/load' "Cube guide states the REST contract"
+need_text docs/cube.md 'GET' "Cube guide states the report contract"
+need_text docs/cube.md '"valor"' "Cube guide states response shape"
+need_text docs/cube.md 'CUBEJS_DEV_MODE' "Cube guide warns about dev auth bypass"
+need_text docs/cube.md 'read-only' "Cube guide keeps DB role read-only"
+need_text docs/cube.md 'clients/<client>/semantic/' "Cube guide keeps model in git"
+need_text docs/cube.md 'no `cube:` manifest slot' "Cube stays architecture-only until triggered"
+need_text skills/turvez/SKILL.md 'docs/cube.md' "skill routes Cube architecture"
+need_text skills/turvez/references/decision-tree.md 'docs/cube.md' "decision tree routes Cube architecture"
+
 # --- doc-links -------------------------------------------------------------
 # Every path a reader is told to open must exist. Placeholders are skipped.
 for f in skills/turvez/SKILL.md skills/turvez/references/decision-tree.md llms.txt README.md ARCHITECTURE.md docs/README.md; do

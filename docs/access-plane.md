@@ -2,7 +2,22 @@
 
 Turvez has two planes. **Control** is git (`clients/<client>/`, `client.yaml`,
 fieldbook, evals) and belongs to the operator and the authoring agent.
-**Execution** is Windmill / dagnats / Dagu and runs unattended.
+**Execution** is the client's engine — Executor by default, Windmill / dagnats /
+Dagu by exception — and runs unattended.
+
+**Executor-native accounts change the default, not the plane.** Re-checked
+upstream on 2026-12-21 (2.0.0-beta.96; this repo pins beta.80), Executor
+already provides provider secrets + OAuth2, user/app accounts, several accounts
+per provider via `provider.many()` + `accountRouter`, host allowlist + request
+placement, per-tool approvals, orgs/groups, and an MCP endpoint with scoped
+OAuth connections. When the client runs on Executor, one team and no external
+policy ceiling, that covers this plane **without a broker**. The broker contract
+below still applies when `access.enabled: true`, and a broker is still required
+when the engine is not Executor, the credential must live in a store separate
+from execution, several agents share one connection under a policy ceiling/audit
+independent of the engine, or the prebuilt 1,000+ provider catalog matters.
+Recording "Executor-native accounts, no broker" in the fieldbook is the whole
+decision.
 
 The consultancy sells a third thing: **the client's own AI agents calling the
 client's authenticated tools**, through a broker that holds the credential the

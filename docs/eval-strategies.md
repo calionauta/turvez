@@ -283,7 +283,10 @@ step pass-rates to a client who asked about deflection.
 Containment is not a step. A metric that lives in the run history is a step
 eval; a metric that does not is declared `fonte: engine-runs | external-http |
 manual` and reported by `metrics-report.py`. Neither replaces the other, and a
-client-facing cycle report needs the second.
+client-facing cycle report needs the second. If the client has a SQL source and
+2+ consumers need shared governed metrics, Cube Core is the opt-in semantic
+layer (`docs/cube.md`), but it still needs a thin adapter to this report's GET
+`?metrica=<id>` contract. It never turns a KPI into a step eval.
 
 ## Instructions for LLMs (summary)
 

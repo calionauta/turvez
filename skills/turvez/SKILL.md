@@ -48,7 +48,7 @@ What moves a client off the default is a fact about the client, not a taste:
 | the contract forbids code an agent wrote from running at runtime, or requires a closed typed task set proven before a run | `dagnats` |
 | someone other than us operates a form/dashboard, or step-level replay is a stated requirement | `windmill` |
 | recurrent shell/SSH/rsync/backup on the host, no LLM, no approval, no UI | `dagu` |
-| the credential must live outside the runtime (several agents on one connection, a policy ceiling outside it, `data_class: sensitive`) | add a broker (`nango`) — a **layer** on whichever engine, never a reason to switch engine |
+| the credential must live outside the runtime (a non-Executor engine, several agents on one connection, or a policy ceiling/audit outside the engine) | add a broker (`nango`) — a **layer** on whichever engine, never a reason to switch engine. Executor's own accounts cover the default; `data_class: sensitive` moves the runtime to the client's perimeter (`docs/access-plane.md`) |
 
 AGPL, "avoid Postgres" and "one binary instead of two" stopped being criteria:
 the default is MIT, one container, embedded database.
@@ -56,9 +56,28 @@ the default is MIT, one container, embedded database.
 **Genkit is not an engine.** One engine per client stays. An interactive,
 human-watched agent loop (review/rewrite, triage with read-only tools,
 extraction with a critic) is a **capability**: a Genkit flow in a Go service,
-goai as the only model path, Nango for tools, and its durable consequence
+goai as the only model path, credentials through the engine's accounts (or
+Nango when a broker is chosen), and its durable consequence
 emitted as a run in the client's engine — `docs/genkit.md`, gate in
 `references/decision-tree.md` (Q1.5). Never add `genkit` to `engines.json`.
+
+**Knowledge is a capability, not an engine.** `knowledge:` in `client.yaml` is
+`none` (default) | `retrieval` (route-then-read over documents — the fallback,
+`references/retrieval.md`) | `foundry` (Helix Foundry read-only companion for
+cross-source/ontology/cited Q&A or a client team exploring; requires
+`runtime: dedicated`, and for `data_class: sensitive` requires `infra: client` —
+both enforced from `knowledge.json`). Decide with
+`./scripts/knowledge-pick.sh <client>`; one provider per client; never installed
+automatically (`docs/knowledge.md`, `knowledge.json`).
+
+**Metrics semantics are a layer, not an engine.** For a SQL source with
+metrics shared by 2+ consumers (BI/apps/agents) or many dimensions, Cube Core
+is the opt-in architecture: model in `clients/<client>/semantic/`, read-only DB
+role, internal-only API/SQL, Cube Store backup, and a thin adapter from
+`metrics.yaml`'s GET `?metrica=<id>` to Cube's POST `/cubejs-api/v1/load`
+(`docs/cube.md`). It is not a knowledge provider or document RAG, not
+default/scaffolded, and never gets write DB access or model-edit tools through
+agents; only on trigger.
 
 Build loop when Q1.5 says "a human is watching":
 

@@ -8,14 +8,25 @@ like RAG. Full rationale and sources: `docs/retrieval.md`.
 
 | The answer lives in | Do | Do not |
 |---|---|---|
-| A system of record (CRM, ERP, ticketing, wiki with an API) | call it through **Nango** — fixed HTTP proxy in a recipe/flow | index a copy that goes stale |
-| Documents the client owns (PDFs, contracts, manuals) | **route-then-read** (below) | reach for embeddings by default |
+| A system of record (CRM, ERP, ticketing, wiki with an API) | call it at the source with the engine's accounts (Executor dashboard), or through **Nango** when a broker is chosen | index a copy that goes stale |
+| Documents the client owns (PDFs, contracts, manuals) | **route-then-read** (below) — `knowledge: retrieval` | reach for embeddings by default |
 | A few pages that fit one prompt | no index: long context, stable prefix | build a pipeline |
 
 A system of record is a **freshness** problem, not a retrieval problem. Nango
 also exposes **Agent Sessions (MCP)** for an agent that must discover and choose
 tools; that is an agent loop, not a recipe (decision-tree Q1.5). Nango is not a
-document index — it brokers tools and credentials.
+document index — it brokers tools and credentials, and only when chosen.
+
+**Provider slot first** (`knowledge:` in client.yaml, `docs/knowledge.md`).
+This playbook is `knowledge: retrieval` and the fallback for documents;
+`knowledge: foundry` replaces it (never runs alongside it) for
+cross-source/ontology/cited Q&A or a client team exploring the graph on a
+dedicated host — Helix Foundry read-only appliance, AI/install contract in
+`docs/knowledge.md`. Decide with
+`./scripts/knowledge-pick.sh <client> [--documents|--cross-source|--ontology]`.
+Investment rule: route-then-read + glossary is the entry rung; dense hybrid,
+rerank and rewrite stay eval-gated inside Bleve; no separate vector DB/service
+and no in-house graph/RAG build — heavy cross-source asks escalate to foundry.
 
 ## Route, then read
 

@@ -48,18 +48,17 @@ else
   echo "     install: go install github.com/danmestas/dagnats/cmd/dagnats@v0.0.32"
 fi
 
-echo "== 2b. Windmill CLI (default engine) =="
-# Windmill is the DEFAULT engine (engines.json), and docs/client-spine.md sends the
-# common case there. Without `wmill`, check-windmill.sh exits 1 and a Windmill
-# client cannot be linted or pushed — but this setup script never mentioned it, so
-# the first Windmill client was where people found out. Warn, do not fail: a
-# dagnats-only checkout is legitimate.
+echo "== 2b. Windmill CLI (exception engine) =="
+# Executor is the DEFAULT engine (engines.json); Windmill is the exception for a
+# form/dashboard someone else operates or step replay. Without `wmill`,
+# check-windmill.sh exits 1 for a Windmill client — warn, do not fail: an
+# Executor/dagnats/dagu-only checkout is legitimate.
 if command -v wmill >/dev/null 2>&1; then
   ok "wmill at $(command -v wmill)"
 else
-  warn "wmill CLI not found — default engine (Windmill) cannot lint/push"
+  warn "wmill CLI not found — needed only for engine: windmill clients"
   echo "     install: npm install -g windmill-cli   # or: brew install windmill-labs/tap/wmill"
-  echo "     skip is fine if every client uses engine: dagnats"
+  echo "     skip is fine if every client uses engine: executor|dagnats|dagu"
 fi
 
 echo "== 3. Docker daemon =="
@@ -123,5 +122,8 @@ echo "== optional companions (informed, never installed automatically) =="
 echo "  FDEOps methodology (discover/scope/runbook): npx skills add suboss87/fdeops --skill fde"
 echo "  degustia MCP, free (recommend/render/validate): https://degustia-mcp.calionauta.com/mcp"
 echo "  turvez skill for your harness: npx skills add calionauta/turvez --skill turvez -g"
+echo "  Helix Foundry (knowledge companion; trigger: cross-source/ontology Q&A, dedicated host — docs/knowledge.md): https://github.com/helixdb/helix-foundry"
+echo "  Decide a client's knowledge provider: ./scripts/knowledge-pick.sh <client> [--documents|--cross-source|--ontology]"
+echo "  Cube Core (metrics semantic layer; trigger: shared SQL metrics across BI/apps/agents — docs/cube.md; not installed): https://github.com/cube-js/cube"
 [ "$fail" -eq 0 ] || { echo; echo "$fail required check(s) need attention (see ⚠️  above)"; exit 1; }
 echo; echo "setup OK ($pass checks passed${notes:+, $notes optional note(s)})"

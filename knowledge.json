@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "default": "none",
+  "rule": "one knowledge provider per client; knowledge is a capability, never an engine",
+  "manifest_field": "knowledge",
+  "docs": "docs/knowledge.md",
+  "picker": "scripts/knowledge-pick.sh",
+  "no_trigger_reason": "no knowledge trigger: the answer is in the system of record or the automation itself",
+  "triggers": {
+    "documents": {
+      "flag": "--documents",
+      "provider": "retrieval",
+      "priority": 10,
+      "reason": "documents that do not fit one prompt: route-then-read is the fallback"
+    },
+    "cross-source": {
+      "flag": "--cross-source",
+      "provider": "foundry",
+      "priority": 20,
+      "reason": "questions join relational + SaaS + documents by entity and need citations"
+    },
+    "client-team": {
+      "flag": "--client-team",
+      "provider": "foundry",
+      "priority": 20,
+      "reason": "the client's own team wants to explore and ask without an engineer"
+    },
+    "ontology": {
+      "flag": "--ontology",
+      "provider": "foundry",
+      "priority": 20,
+      "reason": "the deliverable is an ontology / knowledge graph"
+    }
+  },
+  "providers": {
+    "none": {
+      "summary": "No knowledge provider. The answer is in the system of record or the automation itself.",
+      "requires": []
+    },
+    "retrieval": {
+      "summary": "Route-then-read over the client's documents: Bleve routing units, read the parent unit under a hard token budget, calibrated refusal; every extra rung is eval-gated.",
+      "docs": ["docs/retrieval.md"],
+      "skill": "skills/turvez/references/retrieval.md",
+      "requires": [],
+      "services": 0
+    },
+    "foundry": {
+      "name": "Helix Foundry",
+      "summary": "Read-only knowledge appliance for cross-source entity Q&A, ontology and cited answers, with a console the client's team can explore.",
+      "docs": ["docs/knowledge.md"],
+      "license": "Apache-2.0",
+      "version_verified": "0.1.x",
+      "verified": "2026-12-21",
+      "read_only": true,
+      "requires": [
+        {"field": "runtime", "allowed": ["dedicated"]},
+        {"field": "infra", "allowed": ["client"], "when": {"data_class": ["sensitive"]}}
+      ],
+      "services": "site + foundry (API/MCP/workers) + ontology-agent + storage + MySQL + HelixDB + init-secrets (+ optional Ollama)",
+      "install": "git clone https://github.com/helixdb/helix-foundry.git && cd helix-foundry && docker compose up -d --wait",
+      "runbook": "docs/knowledge.md#installation-and-runbook"
+    }
+  },
+  "rejected": {
+    "openfoundry": {
+      "repo": "github.com/Shamdon/openfoundry",
+      "license": "AGPL-3.0-only",
+      "verified": "2026-12-21",
+      "reason": "stale fork of u485349-coder/OpenFoundry; last commit 2026-05-13; README points at a 404 repo; 42 Go microservices on Kubernetes — not a lean dependency"
+    }
+  }
+}

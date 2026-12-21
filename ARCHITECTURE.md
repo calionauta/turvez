@@ -9,8 +9,8 @@ the current text.
 Turvez is a **spine** plus **four declared engines** — Executor (default),
 dagnats and Windmill (exceptions) and Dagu (level 2 only) — plus **layers**. The
 spine owns the contract and the source of truth; the engine runs the work; the
-layers add credentials, models and retrieval without becoming a second
-orchestrator.
+layers add credentials, models, retrieval and an opt-in knowledge companion
+without becoming a second orchestrator.
 
 ```
                     ┌──────────────────────────────────────────────┐
@@ -20,14 +20,14 @@ orchestrator.
                     │ gates: go test · make validate · lint-scripts│
                     └───────────────┬───────────────┬──────────────┘
                                     │               │
-                   engine: windmill │               │ engine: dagnats
+                   engine: executor │               │ engine: dagnats
                                     ▼               ▼
               ┌─────────────────────────┐   ┌──────────────────────────┐
-              │ Windmill (default)      │   │ dagnats (exception)      │
-              │ one instance, workspace │   │ embedded NATS JetStream  │
-              │ per client; flow.yaml + │   │ + HTTP API + console     │
-              │ Go script nodes; UI,    │   │ 12 Go tasks; one binary  │
-              │ forms, step replay      │   │ native approval/sleep    │
+              │ Executor (default)      │   │ dagnats (exception)      │
+              │ one container; TypeScript│   │ embedded NATS JetStream  │
+              │ apps: tools/workflows;  │   │ + HTTP API + console     │
+              │ durable step.do; 1 MCP; │   │ 12 Go tasks; one binary  │
+              │ approvals; own accounts │   │ native approval/sleep    │
               └───────────┬─────────────┘   └────────────┬─────────────┘
                           │                              │
                           └──────────────┬───────────────┘
@@ -35,10 +35,11 @@ orchestrator.
           ┌──────────────────────────────┼──────────────────────────────┐
           ▼                              ▼                              ▼
  ┌─────────────────┐          ┌──────────────────┐          ┌─────────────────┐
- │ Nango           │          │ LLM gateway      │          │ Retrieval       │
- │ OAuth + proxy   │          │ llm.complete →   │          │ CAG (static) or │
- │ Agent Sessions  │          │ one auditable    │          │ Go + Bleve      │
- │ (MCP)           │          │ model surface    │          │ (per client)    │
+ │ Accounts +      │          │ LLM gateway      │          │ Retrieval       │
+ │ broker (opt-in) │          │ llm.complete →   │          │ CAG (static) or │
+ │ engine accounts;│          │ one auditable    │          │ Go + Bleve      │
+ │ Nango when a    │          │ model surface    │          │ (per client);   │
+ │ broker is chosen│          │                  │          │ foundry opt-in  │
  └────────┬────────┘          └────────┬─────────┘          └────────┬────────┘
           ▼                            ▼                             ▼
    external SaaS              provider / gateway            client documents

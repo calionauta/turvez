@@ -24,7 +24,15 @@ The repo is **not** the runtime. It is the **spine**.
 - **Nango** — credentials and agent tools (*only when the credential must live in
   a broker separate from execution*; the default engine holds its own accounts)
 - **LLM gateway** — model calls
-- **Retrieval** — documents
+- **Retrieval** — documents (the fallback knowledge provider, `knowledge: retrieval`)
+- **Knowledge companion** — opt-in per client (`knowledge: foundry`; default
+  `none`, never an engine): route-then-read for documents, Helix Foundry
+  read-only appliance for cross-source/ontology Q&A on a dedicated host
+  (`docs/knowledge.md`, `knowledge.json`, `scripts/knowledge-pick.sh`)
+- **Metrics semantics** — optional per client (`docs/cube.md`): Cube Core
+  headless semantic layer over a SQL source when 2+ consumers share governed
+  metrics; model in `clients/<client>/semantic/`, read-only DB role, thin
+  adapter for `metrics.yaml`; not an engine and not knowledge/RAG
 
 ## The stack at a glance
 
@@ -35,19 +43,25 @@ The repo is **not** the runtime. It is the **spine**.
 | **Windmill** — exception engine | flows under `automation/windmill/`, Go script nodes, UI/forms, step-level replay | a form/dashboard an operator who is not you uses; step-level replay of a pipeline | one instance, one workspace per client |
 | **dagnats** — exception engine | Go worker + 12 generic tasks + embedded NATS JetStream, `go test` gate | typed contracts, native approvals, no arbitrary code, one binary, Apache-2.0 | one binary; shared or dedicated |
 | **Dagu** — level 2 | YAML DAGs over commands the client already has | recurrent script/SSH/Docker/backup jobs | separate binary, no DB; source under `automation/dagu/`, deployed to a dags dir |
-| **Nango** — credential/tool layer, opt-in | OAuth store, HTTP proxy, Agent Sessions (MCP) | SaaS auth without raw tokens when the credential must live **outside** the execution runtime: several agents on one connection, a policy ceiling enforced outside it, or `data_class: sensitive` | Node + Postgres; **one instance per client** by default, Cloud or a shared pilot broker on request (`docs/access-plane.md`). Never scaffolded: a default-engine client has no broker layer |
+| **Nango** — credential/tool layer, opt-in | OAuth store, HTTP proxy, Agent Sessions (MCP) | SaaS auth without raw tokens when the credential must live **outside** the execution runtime: several agents on one connection, a policy ceiling enforced outside it, or a non-Executor engine | Node + Postgres; **one instance per client** by default, Cloud or a shared pilot broker on request (`docs/access-plane.md`). Never scaffolded: a default-engine client has no broker layer |
 | **LLM gateway** | OpenAI-compatible endpoint behind `llm.complete` | one auditable model-call surface, per-client keys/cost | per deployment profile |
 | **Genkit** — optional capability, not an engine | bounded, human-watched agent loop in a Go service (`cmd/<client>-agent`) | review/rewrite, triage with read-only tools, extraction with a critic; goai is still the only model path | scaffolded per client (`scripts/new-agent-service.sh`), in front of its engine |
 | **Retrieval** — per-client capability | long context, or Go + [Bleve](https://github.com/blevesearch/bleve): index ~256-512-token chunks (the routing unit), **read their parent section (the reading unit)** under hard token/candidate caps (`docs/retrieval.md`). **PageIndex** (tree index + LLM traversal, MIT) is an eval-gated alternative for long hierarchical documents needing multi-hop/ exact page traceability. | answering from documents; a calibrated cutoff refuses rather than filling the prompt with noise | alongside the client's engine |
+| **Knowledge companion** — opt-in capability, not an engine | **Helix Foundry** (`knowledge: foundry`, Apache-2.0, 0.1.x): inbound sync, ontology agent, graph load, Explorer/Analyst with citations, MCP, RBAC; 6+ services incl. MySQL + HelixDB + object store | cross-source/ontology Q&A with citations, or a client team exploring data itself; read-only, on `runtime: dedicated` (client-hosted for `sensitive`) | beside the client's engine, never as the engine (`docs/knowledge.md`); **OpenFoundry** (Shamdon fork) rejected |
+| **Metrics semantics** — optional, not installed | **Cube Core** (headless semantic layer, Apache-2.0 default): metrics/dimensions/joins/access rules in git, SQL/REST/GraphQL, Cube Store pre-aggregation; API + refresh worker + Cube Store | governed metrics shared across BI, apps and agents from one SQL source; read-only role; adapter for `metrics-report.py`; sensitive in client perimeter | beside the engine only on trigger (`docs/cube.md`); never default; MCP/model editing not exposed to agents |
 | **Local inference** — optional, eval-gated | Ollama/vLLM (1-3B query rewrite) + ONNX reranker (MiniLM/BGE) | semantic expansion/reranking without sending content to a third party | shared service on the internal network; one per environment |
 | **Evals** | promptfoo + `select-cases.py` / `windmill-job-to-run.py` | quality gate before and after a change | local / CI |
 | **Sandbox** | `scripts/sandbox-run.sh` | one-off scripts, zero residue | local Docker |
 
-**One execution engine per client.** Nango, the gateway and retrieval are layers:
-they sit in front of the engine, they do not replace it. Running two engines for
-one client is a test failure (`TestClientManifests`). Credentials stopped being
-one of those layers by default — the default engine holds its own accounts, and a
-broker is an explicit choice (`engines.json` → `credential_layers`).
+**One execution engine per client.** Nango, the gateway, retrieval and the
+knowledge companion are layers: they sit in front of the engine, they do not
+replace it. Running two engines for one client is a test failure
+(`TestClientManifests`). Credentials stopped being one of those layers by
+default — the default engine holds its own accounts, and a broker is an explicit
+choice (`engines.json` → `credential_layers`). One knowledge provider per client
+(`knowledge:` default `none`; `foundry` requires `runtime: dedicated`, and for
+`data_class: sensitive` requires `infra: client`) — `knowledge.json`,
+`docs/knowledge.md`.
 
 ## Related tooling (evaluated, not installed)
 
@@ -61,7 +75,9 @@ triggers: `docs/tooling.md`.
 | **Corsair** | Apache-2.0 credential broker: ~300 provider plugins, REST + MCP, per-tool approvals, multi-tenant | If Nango's Elastic-2.0 terms block a use and a Node sidecar is acceptable | Not installed — same role as Nango |
 | **ACI.dev** | Apache-2.0 tool-calling platform: 600+ tools, per-user OAuth, natural-language permission boundaries, tool-use logs, unified MCP server + portal | When the access plane wants a ready tool catalog and MCP surface, and a Python service is acceptable | Not installed — a P3 adapter candidate, not a recipe proxy |
 | **agentgateway** | MCP/A2A data plane: CEL policy, credential injection on egress (CB4A model A), guardrails | When *we* host MCP servers and need per-call policy plus injection | Not installed — no MCP traffic to police |
-| **Executor** | MIT agent-first app host: MCP gateway, per-app accounts, tool approvals, one container | Only if we accept an external app host beside the spine | Not installed — different product shape |
+| **Helix Foundry** | Apache-2.0 knowledge appliance: ~38 source connectors, ontology agent, graph load, Explorer/Analyst with citations, MCP, RBAC; 6+ services (MySQL, HelixDB, object store) | Cross-source/ontology Q&A or a client team exploring data; dedicated host or client-hosted; read-only; never default | Not installed — opt-in companion (`knowledge: foundry`, `docs/knowledge.md`) |
+| **OpenFoundry** (Shamdon fork) | AGPL-3.0-only Go+React monorepo: 42 microservices, Kubernetes/Helm/ArgoCD; README points at a 404 repo; last commit 2026-05-13 | Reference only / upstream watch; never a dependency | Not installed — stale fork (`docs/knowledge.md`) |
+| **Cube Core** | Headless metrics semantic layer over a client's SQL source (SQL/REST/GraphQL, Cube Store cache; self-host API + worker + store) | When 2+ consumers share governed SQL metrics or many dimensions need one reviewed definition; model in git, read-only DB role, adapter to `metrics-report.py` | Not installed — opt-in architecture (`docs/cube.md`); MCP/model-edit tools stay off |
 | **Bifrost** | LLM gateway: provider unification, failover, semantic cache, virtual keys and budgets | When the LLM key is **ours** (resale/budget per end user) or failover has an SLA | Not installed — the client owns their key, GoAI is the only model path |
 | **OpenBao** | Secrets service: KV, dynamic DB credentials, PKI, audit devices | 3+ operators on client secrets, a regulated client demanding an access audit trail, or an agent gateway's vault | Not installed — age covers at-rest encryption with no service to unseal |
 
@@ -151,7 +167,10 @@ flowchart TD
 interview changes:
 
 - One **execution engine** per client; `client.yaml` wins once it exists. Never
-  two engines. Credentials are a separate layer, not one of the two.
+  two engines. Credentials are a separate layer, not one of the two. One
+  **knowledge provider** (`knowledge:` default `none`; `retrieval` fallback;
+  `foundry` only on a dedicated host, read-only, never an engine). Cube Core
+  metrics semantics is opt-in on trigger only (`docs/cube.md`).
 - Executor unless a contract criterion says otherwise: dagnats when the contract
   forbids agent-written code at runtime, Windmill when someone else operates a
   form or dashboard, Dagu when it is a recurrent shell job. A credential broker
@@ -305,7 +324,7 @@ npx skills add calionauta/turvez --skill turvez -g
 TURVEZ_OPS_DIR=../turvez-ops ./scripts/new-client.sh acme              # executor (default)
 TURVEZ_OPS_DIR=../turvez-ops ./scripts/new-client.sh acme --engine=dagnats
 
-# 3a. Windmill path (default) — gates run from the template, against the ops repo
+# 3a. Windmill path (exception) — gates run from the template, against the ops repo
 TURVEZ_OPS_DIR=../turvez-ops ./scripts/check-windmill.sh
 TURVEZ_OPS_DIR=../turvez-ops ./scripts/lint-scripts.sh   # compiles Go nodes
 wmill flow preview ../turvez-ops/clients/acme/automation/windmill/<flow>
@@ -380,7 +399,9 @@ agent, and `turvez docs` prints the index as data.
 - `docs/language-policy.md` — **Go script nodes**; TS/Python only for a dispatch-only WAC orchestrator
 - `docs/nango.md` — credential layer: OAuth proxy, naming/enforcement, Agent Sessions (MCP)
 - `docs/access-plane.md` — the third plane: client agents calling authenticated tools, policy vs state, where the broker runs, invariants, phases
-- `docs/tooling.md` — when each layer enters (Nango, Corsair, agentgateway, Executor, Bifrost, OpenBao) and when it would be weight
+- `docs/tooling.md` — when each layer enters (Nango, Corsair, ACI, agentgateway, Helix Foundry, OpenFoundry, Cube Core, Bifrost, OpenBao, Agent Substrate) and when it would be weight
+- `docs/knowledge.md` — one knowledge provider per client: route-then-read fallback vs opt-in Helix Foundry companion; install/runbook, read-only boundary, integration contract, rejected OpenFoundry
+- `docs/cube.md` — optional metrics semantic layer: Cube Core architecture for shared SQL metrics, read-only boundary, model in git and `metrics-report.py` GET-to-Cube adapter; not default
 - `docs/cloud-remotes.md` — `scripts/connect-remotes.sh`: record Windmill and Nango cloud/self-hosted endpoints (prompts, validates, never prints a secret)
 - `docs/retrieval.md` — documents vs systems of record; route-then-read; hard token/candidate caps; calibrated refusal; eval gate
 - `docs/genkit.md` — agent-loop capability (not an engine): a bounded Genkit flow in the request, goai as the only model path, Nango for tools, durable tail as a run; scaffold `scripts/new-agent-service.sh`, compile gate `scripts/check-agent-template.sh`

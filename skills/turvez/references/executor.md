@@ -8,10 +8,14 @@ accounts, its own storage, its own schedules and its own approvals, and the whol
 thing is one container with an embedded database. No Postgres, no broker, no
 licence, no second service to operate.
 
-Facts below are checked against **executor 2.0.0-beta.80**
-(`apps/docs/content/`, `apps/marketing/src/content/app-structure.ts`). File names
-are the runtime's contract, not ours — the entry point is `index.ts`, not
-`app.ts`.
+Facts below are checked against **executor 2.0.0-beta.80** as pinned in this
+repo. Upstream re-checked on 2026-12-21 (latest release
+**2.0.0-beta.96**): the same surfaces plus OAuth2 providers, orgs/groups,
+host allowlist/request placement, `provider.many()` + `accountRouter`, and MCP
+endpoints with scoped OAuth connections (`/mcp?connection=<id>`) — see
+`docs/tooling.md`. Bump the pin only after re-verifying `scripts/check-executor.sh`
+against a host. File names are the runtime's contract, not ours — the entry
+point is `index.ts`, not `app.ts`.
 
 ## One app = one directory = one deploy = one rollback
 
@@ -84,6 +88,16 @@ The operator connects the account once in the Executor dashboard; the app attach
 it at call time; the agent, reaching the app through the single MCP endpoint, only
 sees `skills` and `execute`.
 
+Upstream re-check (2.0.0-beta.96, 2026-12-21) confirms this layer covers what
+used to argue for a broker beside the default engine: `defineProvider` supports
+secrets and OAuth2 (discovery/PKCE), health checks, `hosts` + opaque handles and
+response masking; accounts can be **user-scoped** (per caller) or **app-scoped**
+(unattended runs); `provider.many()` + `accountRouter` chooses among several
+accounts of one provider; orgs/groups carry roles; and an MCP endpoint can mint a
+scoped OAuth connection restricting which app, accounts, tools and events an
+external agent gets. A broker is still the answer for a non-Executor engine, an
+external policy ceiling/audit, or the 1,000+ prebuilt provider configs.
+
 So provider secrets do **not** go in `env/<client>.env`. That file holds only
 secrets that are ours (a database URL, an internal API key, a webhook URL). If a
 credential must live in a broker separate from execution, that is a different
@@ -151,7 +165,7 @@ instance, never a file in git.
 | the contract forbids **code an agent wrote from running at runtime**, or needs a closed typed task set proven before a run | `dagnats` |
 | a form/dashboard **someone else operates**, or step-level replay is a stated requirement | `windmill` |
 | recurrent **shell/SSH/rsync/backup** on the host, no LLM, no approval, no UI | `dagu` (level 2) |
-| the credential must live **outside** the execution runtime (several agents on one connection, a policy ceiling outside it, `data_class: sensitive`) | add a broker (`nango`) on top of whichever engine — this is a layer, not a different engine |
+| the credential must live **outside** the execution runtime (a non-Executor engine, several agents on one connection, or a policy ceiling/audit outside the engine) | add a broker (`nango`) on top of whichever engine — this is a layer, not a different engine. `data_class: sensitive` instead moves the runtime to the client's perimeter |
 
 The first row is the only one that is genuinely non-negotiable, because it is a
 procurement clause rather than a preference: Executor's premise is that an agent
